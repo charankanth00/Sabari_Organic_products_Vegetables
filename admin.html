@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Shop Admin | Sabari's Karthikeyan Naturals</title>
+  <link rel="icon" href="images/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&family=Noto+Sans+Telugu:wght@400;600;800&display=swap">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <header class="adm-top">
+    <div class="adm-brand">
+      <img src="images/logo.png" alt="Sabari's Karthikeyan Naturals" height="44">
+      <span class="adm-badge">Admin</span>
+    </div>
+    <div class="adm-actions">
+      <a class="btn outline" href="index.html" target="_blank" rel="noopener">View Shop &nearr;</a>
+      <button type="button" class="btn outline" id="btnDownloadAll">Download JS Files</button>
+      <button type="button" class="btn primary" id="btnPublish">Publish Live to GitHub</button>
+    </div>
+  </header>
+
+  <main class="adm-main">
+    <div id="statusBar" class="adm-status" hidden role="status"></div>
+
+    <nav class="adm-tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" class="adm-tab" role="tab" data-tab="products" aria-selected="true">Products (<span id="prodCount">0</span>)</button>
+      <button type="button" class="adm-tab" role="tab" data-tab="faq" aria-selected="false">Categories &amp; FAQ</button>
+      <button type="button" class="adm-tab" role="tab" data-tab="shop" aria-selected="false">Shop &amp; FSSAI Details</button>
+      <button type="button" class="adm-tab" role="tab" data-tab="github" aria-selected="false">GitHub Publish Setup</button>
+    </nav>
+
+    <!-- PRODUCTS TAB -->
+    <section class="adm-panel" id="panel-products">
+      <div class="panel-bar">
+        <div class="filters">
+          <input type="search" id="admSearch" placeholder="Search product name or ID..." autocomplete="off">
+          <select id="admCatFilter" aria-label="Filter by category"></select>
+        </div>
+        <button type="button" class="btn primary" id="btnAddProduct">+ Add New Product</button>
+      </div>
+      <p class="hint">Tip: You can edit prices directly in the table below. Click <b>Edit</b> to change names, descriptions, pack sizes, or upload a photo.</p>
+      <div class="table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Photo</th>
+              <th>Product</th>
+              <th>Category</th>
+              <th>Price (&#8377;)</th>
+              <th>Unit</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="prodRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CATEGORIES & FAQ TAB -->
+    <section class="adm-panel" id="panel-faq" hidden>
+      <div class="card-block">
+        <div class="panel-bar">
+          <h2>Categories</h2>
+        </div>
+        <div id="catRows" class="stack"></div>
+      </div>
+
+      <div class="card-block">
+        <div class="panel-bar">
+          <h2>Frequently Asked Questions (FAQ)</h2>
+          <button type="button" class="btn primary" id="btnAddFaq">+ Add FAQ</button>
+        </div>
+        <div id="faqRows" class="stack"></div>
+      </div>
+    </section>
+
+    <!-- SHOP & FSSAI TAB -->
+    <section class="adm-panel" id="panel-shop" hidden>
+      <form id="shopForm" class="card-block grid-2">
+        <h2 class="span-2">Shop &amp; Contact Details (<code>js/config.js</code>)</h2>
+        <label>Shop Name<input name="name" required></label>
+        <label>Owner Name<input name="owner" required></label>
+        <label>WhatsApp Number (digits with 91)<input name="whatsapp" required></label>
+        <label>Phone Display<input name="phoneDisplay" required></label>
+        <label>Email<input name="email" type="email"></label>
+        <label>Instagram Username (without @)<input name="instagram"></label>
+        <label class="span-2">Address (English)<textarea name="addrEn" rows="2"></textarea></label>
+        <label class="span-2">Address (Telugu)<textarea name="addrTe" rows="2"></textarea></label>
+        <label>Google Maps Link<input name="mapsLink" type="url"></label>
+        <label>Map Coordinates (lat,lng)<input name="mapsQuery"></label>
+
+        <h2 class="span-2" style="margin-top:16px">FSSAI Licence Details</h2>
+        <label>FSSAI Registration No. (leave blank if pending)<input name="regNo"></label>
+        <label>Application Reference No.<input name="refNo"></label>
+        <label>Applied On<input name="appliedOn"></label>
+        <label>Registered Name<input name="regName"></label>
+        <label class="span-2">Verify URL<input name="verifyUrl" type="url"></label>
+      </form>
+    </section>
+
+    <!-- GITHUB SETUP TAB -->
+    <section class="adm-panel" id="panel-github" hidden>
+      <div class="card-block">
+        <h2>Publish Directly to GitHub Pages</h2>
+        <p class="hint">Because this website is 100% static on GitHub Pages, changes are saved by committing updated <code>js/products.js</code>, <code>js/config.js</code>, and uploaded photos directly to your GitHub repository. Your token is stored <b>only in this browser</b> (<code>localStorage</code>) and never uploaded.</p>
+        <form id="ghForm" class="grid-2">
+          <label>GitHub Repository (<code>owner/repo</code>)<input name="repo" placeholder="e.g. sabari8321/organic-products" required></label>
+          <label>Branch<input name="branch" placeholder="main" value="main" required></label>
+          <label>Site Folder Prefix (leave blank when repo root is <code>web-app</code>)<input name="prefix" placeholder="(blank for repo root)"></label>
+          <label>Fine-Grained Personal Access Token (<code>Contents: Read &amp; Write</code>)<input name="token" type="password" placeholder="github_pat_..." autocomplete="off"></label>
+          <div class="span-2 row-gap">
+            <button type="submit" class="btn primary">Save GitHub Settings</button>
+            <button type="button" class="btn outline" id="btnTestGh">Test Connection</button>
+            <button type="button" class="btn danger-outline" id="btnClearGh">Clear Saved Token</button>
+          </div>
+        </form>
+        <details class="setup-help">
+          <summary>How to create a GitHub Token (one-time setup, 1 minute)</summary>
+          <ol>
+            <li>Open GitHub &rarr; <b>Settings</b> &rarr; <b>Developer settings</b> &rarr; <b>Personal access tokens</b> &rarr; <b>Fine-grained tokens</b>.</li>
+            <li>Click <b>Generate new token</b>, choose <b>Only select repositories</b>, and pick your shop repository.</li>
+            <li>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>.</li>
+            <li>Copy the token, paste it above, and click <b>Save GitHub Settings</b>.</li>
+          </ol>
+        </details>
+      </div>
+
+      <div class="card-block">
+        <h2>Manual Fallback (Without GitHub Token)</h2>
+        <p class="hint">You can also download the generated files and upload them to your GitHub repository manually.</p>
+        <div class="row-gap">
+          <button type="button" class="btn outline" id="btnDlProducts">Download products.js</button>
+          <button type="button" class="btn outline" id="btnDlConfig">Download config.js</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PRODUCT EDITOR MODAL -->
+  <dialog id="prodDialog" class="adm-dialog">
+    <form id="prodForm" method="dialog">
+      <div class="dlg-head">
+        <h2 id="dlgTitle">Edit Product</h2>
+        <button type="button" class="x" id="btnCloseDlg" aria-label="Close">&times;</button>
+      </div>
+      <div class="dlg-body grid-2">
+        <label>Product ID (lowercase, hyphens, e.g. <code>rice-sona</code>)<input name="id" required pattern="[a-z0-9-]+"></label>
+        <label>Category<select name="cat" id="dlgCat" required></select></label>
+        <label>Price per 1 kg / 1 L (&#8377;)<input name="price" type="number" min="1" step="1" required></label>
+        <label>Unit<select name="unit"><option value="kg">kg (grams/kg)</option><option value="L">L (ml/L)</option></select></label>
+        <label class="span-2">Pack Sizes (comma-separated, e.g. <code>0.5, 1, 2, 5, 10, 25</code>)<input name="sizes" required></label>
+
+        <label>Product Name (English)<input name="nameEn" required></label>
+        <label>Product Name (Telugu)<input name="nameTe" required></label>
+
+        <label>About / What is it? (English)<textarea name="aboutEn" rows="2"></textarea></label>
+        <label>About / What is it? (Telugu)<textarea name="aboutTe" rows="2"></textarea></label>
+
+        <label>How to use (English)<textarea name="useEn" rows="2"></textarea></label>
+        <label>How to use (Telugu)<textarea name="useTe" rows="2"></textarea></label>
+
+        <label>How to store (English)<textarea name="storeEn" rows="2"></textarea></label>
+        <label>How to store (Telugu)<textarea name="storeTe" rows="2"></textarea></label>
+
+        <label>Good to know / Tip (English, optional)<textarea name="tipEn" rows="2"></textarea></label>
+        <label>Good to know / Tip (Telugu, optional)<textarea name="tipTe" rows="2"></textarea></label>
+
+        <label class="span-2">Search Keywords (optional, space-separated)<input name="keywords" placeholder="e.g. biyyam sona masoori"></label>
+
+        <div class="span-2 photo-box">
+          <img id="dlgPhotoPreview" src="" alt="" width="120" height="90">
+          <div>
+            <label>Image file name (in <code>images/products/</code> without <code>.jpg</code>)<input name="img" required></label>
+            <label class="upload-lbl">Or upload a new photo (auto-resized to 640&times;480 JPG on GitHub publish):
+              <input type="file" id="dlgPhotoFile" accept="image/*">
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn outline" id="btnCancelDlg">Cancel</button>
+        <button type="submit" class="btn primary">Save Product</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="js/config.js"></script>
+  <script src="js/products.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

@@ -3,25 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sabari's Karthikeyan Naturals | Organic &amp; Natural Products, A. Konduru</title>
-  <meta name="description" content="Organic and natural products from A. Konduru, Andhra Pradesh: rice, pulses, millets, wood-pressed oils, jaggery, honey, ghee, spice powders and ready mixes. Order on WhatsApp.">
-  <meta name="theme-color" content="#14432f">
-  <meta property="og:title" content="Sabari's Karthikeyan Naturals - Organic &amp; Natural Products">
-  <meta property="og:description" content="Order organic and natural products on WhatsApp.">
+  <title>Sabari's Karthikeyan Naturals | Natural &amp; Organic Products, A. Konduru</title>
+  <meta name="description" content="Natural and organic products from A. Konduru, Andhra Pradesh: desi rice varieties, dals, millets, wood-pressed oils, jaggery, honey, ghee, spice powders, karam podis and ready mixes. Shop pickup, home delivery and cargo parcel.">
+  <meta name="theme-color" content="#23354b">
+  <meta property="og:title" content="Sabari's Karthikeyan Naturals - Natural &amp; Organic Products">
+  <meta property="og:description" content="10 years in natural farming. Order natural &amp; organic products on WhatsApp.">
   <meta property="og:image" content="images/logo.png">
   <link rel="icon" href="images/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&family=Noto+Sans+Telugu:wght@400;600;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&family=Noto+Sans+Telugu:wght@400;600;800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <div class="announce" data-i18n="announce"></div>
-
   <header class="top">
-    <a class="brand" href="#home"><img src="images/logo.png" alt="Sabari's Karthikeyan Naturals"></a>
-    <nav class="nav">
+    <a class="brand" href="#home">
+      <img src="images/logo.png" alt="Sabari's Karthikeyan Naturals" width="112" height="56">
+      <span class="brand-copy">
+        <small data-i18n="brandTag"></small>
+      </span>
+    </a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="shopNav" id="menuToggle"><span aria-hidden="true">&#9776;</span><span data-i18n="menu"></span></button>
+    <nav class="nav" id="shopNav">
       <a href="#products" data-i18n="navProducts"></a>
+      <a href="#how" data-i18n="navHow"></a>
       <a href="#trust" data-i18n="navTrust"></a>
       <a href="#visit" data-i18n="navVisit"></a>
     </nav>
@@ -34,51 +39,87 @@
   </header>
 
   <main id="home">
-    <section class="hero">
-      <div class="hero-text">
-        <p class="eyebrow" data-i18n="heroEyebrow"></p>
-        <h1 data-i18n="heroTitle"></h1>
-        <p data-i18n="heroSub"></p>
-        <div class="hero-actions">
-          <a class="btn primary" href="#products" data-i18n="shopNow"></a>
-          <a class="btn ghost" data-wa="hello" target="_blank" rel="noopener" data-i18n="chat"></a>
-        </div>
-        <a class="fssai-chip" href="#trust" id="fssaiChip"></a>
+    <section class="farm-cover" aria-labelledby="market-title">
+      <div class="farm-frames" aria-hidden="true">
+        <img class="current" src="images/farm/fieldwork-1500.webp" srcset="images/farm/fieldwork-720.webp 720w, images/farm/fieldwork-1500.webp 1500w" sizes="100vw" fetchpriority="high" alt="">
+        <img data-photo="crop-rows" alt="">
+        <img data-photo="field-inspection" alt="">
+        <img data-photo="open-fields" alt="">
+        <img data-photo="grain-heads" alt="">
+        <img data-photo="harvest" alt="">
+      </div>
+      <div class="farm-story">
+        <p class="location" data-i18n="shopLocation">A. Konduru · Andhra Pradesh</p>
+        <h1 id="market-title" data-i18n="farmerHeading">Organic products from a farmer’s shop.</h1>
+        <p data-i18n="farmerIntro">Shop rice, dals, wood-pressed oils and spices from P. Sabarinath, a natural farmer in A. Konduru. Choose your packs and order on WhatsApp.</p>
+        <a class="farm-shop" href="#products"><span data-i18n="shopNow">Shop products</span> <span aria-hidden="true">↓</span></a>
+        <a class="farmer-link" href="#visit" data-i18n="contactFarmer">Contact the farmer</a>
       </div>
     </section>
-
-    <ul class="facts">
-      <li><b data-i18n="fact1b"></b><span data-i18n="fact1"></span></li>
-      <li><b data-i18n="fact2b"></b><span data-i18n="fact2"></span></li>
-      <li><b data-i18n="home"></b><span id="factHome"></span></li>
-    </ul>
-
     <section class="section" id="products">
-      <h2 data-i18n="productsTitle"></h2>
-      <p class="sub" data-i18n="productsSub"></p>
-      <div class="toolbar">
-        <input type="search" id="search" autocomplete="off">
-        <div class="chips" id="chips"></div>
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="productsTitle"></h2>
+          <p class="sub" data-i18n="productsSub"></p>
+        </div>
+        <span class="count-pill" id="resultCount" role="status"></span>
       </div>
-      <div class="grid" id="grid"></div>
-      <p class="empty" id="noResult" hidden data-i18n="noResult"></p>
+
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="search" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="catalog-layout">
+      <div class="cat-showcase-wrap">
+        <p class="cat-kicker" data-i18n="shopByCat"></p>
+        <div class="cat-showcase" id="catShowcase"></div>
+      </div>
+
+      <div class="catalog-results">
+      <div id="catalog"></div>
+      <div class="empty" id="noResult" hidden><p data-i18n="noResult"></p><button class="btn outline" id="resetCatalog" type="button" data-i18n="browseProducts"></button> <a class="btn primary" data-wa="hello" target="_blank" rel="noopener" data-i18n="chat"></a></div>
+      </div>
+      </div>
       <p class="note" data-i18n="priceNote"></p>
     </section>
 
     <section class="section band" id="how">
-      <h2 data-i18n="howTitle"></h2>
-      <ol class="steps">
-        <li><b data-i18n="step1b"></b><span data-i18n="step1"></span></li>
-        <li><b data-i18n="step2b"></b><span data-i18n="step2"></span></li>
-        <li><b data-i18n="step3b"></b><span data-i18n="step3"></span></li>
-      </ol>
+      <div class="section-inner">
+        <h2 data-i18n="howTitle"></h2>
+        <p class="sub center-sub" data-i18n="howSub"></p>
+        <ol class="steps">
+          <li><b data-i18n="step1b"></b><span data-i18n="step1"></span></li>
+          <li><b data-i18n="step2b"></b><span data-i18n="step2"></span></li>
+          <li><b data-i18n="step3b"></b><span data-i18n="step3"></span></li>
+        </ol>
+        <div class="modes-preview">
+          <div class="mode-card">
+            <span class="mode-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/></svg></span>
+            <b data-i18n="pickup"></b>
+            <small data-i18n="pickupHint"></small>
+          </div>
+          <div class="mode-card">
+            <span class="mode-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
+            <b data-i18n="home"></b>
+            <small data-i18n="homeHint"></small>
+          </div>
+          <div class="mode-card">
+            <span class="mode-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/></svg></span>
+            <b data-i18n="cargo"></b>
+            <small data-i18n="cargoHint"></small>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="section" id="trust">
       <h2 data-i18n="trustTitle"></h2>
       <div class="trust">
         <div class="card" id="fssaiCard"></div>
-        <div class="card">
+        <div class="card farm-card">
           <h3 data-i18n="farmTitle"></h3>
           <p data-i18n="farmText"></p>
           <ul class="ticks">
@@ -91,32 +132,42 @@
     </section>
 
     <section class="section" id="faq">
-      <h2 data-i18n="faqTitle"></h2>
+      <div class="faq-intro"><h2 data-i18n="faqTitle"></h2><a class="btn outline" data-wa="hello" target="_blank" rel="noopener" data-i18n="chat"></a></div>
       <div id="faqList"></div>
     </section>
 
-    <section class="section" id="visit">
-      <h2 data-i18n="visitTitle"></h2>
-      <div class="visit">
-        <div class="card">
-          <h3>Sabari's Karthikeyan Naturals</h3>
-          <p id="ownerLine"></p>
-          <p id="addressLine"></p>
-          <div class="hero-actions">
-            <a class="btn primary" id="dirBtn" target="_blank" rel="noopener" data-i18n="directions"></a>
-            <a class="btn outline" id="callBtn" data-i18n="call"></a>
-            <a class="btn outline" data-wa="hello" target="_blank" rel="noopener">WhatsApp</a>
-          </div>
-        </div>
-        <iframe id="map" title="Map to the shop" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-      </div>
-    </section>
   </main>
-
-  <footer>
-    <img src="images/logo.png" alt="">
-    <p data-i18n="footer"></p>
+  <footer class="farmer-footer" id="visit">
+    <div class="footer-inner">
+      <div class="farmer-contact">
+        <p class="location" data-i18n="heroEyebrow"></p>
+        <h2 data-i18n="contactFarmer"></h2>
+        <p class="farmer-name" id="ownerLine"></p>
+        <p data-i18n="farmerRole"></p>
+        <address>
+          <dl class="contact-list">
+            <div><dt data-i18n="shopAddress"></dt><dd><span id="addressLine"></span><a id="dirBtn" target="_blank" rel="noopener" data-i18n="directions"></a></dd></div>
+            <div><dt data-i18n="phoneLabel"></dt><dd><a id="callBtn"></a></dd></div>
+            <div><dt data-i18n="emailLabel"></dt><dd><a id="mailBtn"></a></dd></div>
+            <div><dt>Instagram</dt><dd><a id="instaBtn" target="_blank" rel="noopener"></a></dd></div>
+          </dl>
+        </address>
+        <a class="farm-shop" data-wa="hello" target="_blank" rel="noopener" data-i18n="chat"></a>
+      </div>
+      <div class="qr-panel">
+        <img src="images/farm/contact-qr.png" width="220" height="220" alt="">
+        <h3 data-i18n="saveContact"></h3>
+        <p data-i18n="qrHelp"></p>
+        <a href="sabari-contact.vcf" download data-i18n="downloadContact"></a>
+      </div>
+    </div>
+    <div class="footer-base"><span>Sabari’s Karthikeyan Naturals</span></div>
   </footer>
+
+  <div class="toast" id="toast" role="status" hidden>
+    <span id="toastMsg"></span>
+    <button type="button" id="toastBtn" data-i18n="viewCartShort"></button>
+  </div>
 
   <a class="wa-float" data-wa="hello" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.4-3c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.700 11.700 0 0 0 4.500 4c1.7.7 2.300.8 3.200.6.5-.1 1.500-.6 1.700-1.200s.2-1.100.1-1.200-.2-.2-.5-.3z"/></svg>
@@ -133,15 +184,30 @@
         <button type="button" class="x" data-close aria-label="Close">&times;</button>
       </div>
       <div class="drawer-body">
-        <p class="empty" id="cartEmpty" data-i18n="cartEmpty"></p>
+        <div class="empty-cart" id="cartEmpty">
+          <p class="empty" data-i18n="cartEmpty"></p>
+          <button type="button" class="btn primary" id="emptyBrowse" data-i18n="browseProducts"></button>
+        </div>
         <div id="cartFull">
           <ul id="cartItems"></ul>
 
           <fieldset>
             <legend data-i18n="deliveryHow"></legend>
-            <label class="opt"><input type="radio" name="delivery" value="home" checked><span><b data-i18n="home"></b><small id="homeHint"></small></span></label>
-            <label class="opt"><input type="radio" name="delivery" value="pickup"><span><b data-i18n="pickup"></b><small data-i18n="pickupHint"></small></span></label>
-            <div class="meter" id="meter" hidden><i></i></div>
+            <label class="opt">
+              <input type="radio" name="delivery" value="pickup">
+              <span class="opt-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/></svg></span>
+              <span><b data-i18n="pickup"></b><small data-i18n="pickupHint"></small></span>
+            </label>
+            <label class="opt">
+              <input type="radio" name="delivery" value="home" checked>
+              <span class="opt-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>
+              <span><b data-i18n="home"></b><small data-i18n="homeHint"></small></span>
+            </label>
+            <label class="opt">
+              <input type="radio" name="delivery" value="cargo">
+              <span class="opt-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/></svg></span>
+              <span><b data-i18n="cargo"></b><small data-i18n="cargoHint"></small></span>
+            </label>
           </fieldset>
 
           <fieldset>
@@ -152,10 +218,14 @@
               <label><span data-i18n="fAddress"></span><textarea name="address" rows="3" autocomplete="street-address" required></textarea></label>
               <label><span data-i18n="fPin"></span><input name="pin" inputmode="numeric" autocomplete="postal-code" maxlength="6" required></label>
             </div>
+            <label class="remember"><input type="checkbox" id="remember"><span data-i18n="remember"></span></label>
+            <button type="button" id="forget" class="btn outline" data-i18n="forget" hidden></button>
             <label><span data-i18n="fNote"></span><input name="note"></label>
           </fieldset>
 
           <dl class="bill" id="bill"></dl>
+          <details id="draftPreview"><summary data-i18n="preview"></summary><pre id="draftText"></pre></details>
+          <p class="note bill-note" data-i18n="billNote"></p>
         </div>
       </div>
       <div class="drawer-foot" id="cartFoot">

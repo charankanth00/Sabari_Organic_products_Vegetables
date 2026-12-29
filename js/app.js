@@ -4,25 +4,41 @@
   const byId = Object.fromEntries(P.map(p => [p.id, p]));
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
 
   const store = {
     get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } }
   };
 
-  let lang = store.get("skn-lang", "en");
+  let lang = store.get("skn-lang", "en") === "te" ? "te" : "en";
   let cat = "all";
-  let cart = store.get("skn-cart", []).filter(i => byId[i.id] && byId[i.id].sizes.includes(i.size));
-  const chosen = {}; // product id -> {size, variant}
+  const savedCart = store.get("skn-cart", []);
+  let cart = Array.isArray(savedCart) ? savedCart.filter(i => {
+    if (!i || !Object.hasOwn(byId, i.id)) return false;
+    const p = byId[i.id];
+    return Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 999 &&
+      (i.size === "custom" || p.sizes.includes(i.size)) &&
+      (i.customQty == null || typeof i.customQty === "string") &&
+      Number.isInteger(i.variant ?? 0) && (i.variant ?? 0) >= 0 &&
+      (i.variant ?? 0) < (p.variants?.length || 1);
+  }).map(i => ({ ...i, variant: i.variant ?? 0 })) : [];
+  const chosen = {}; // product id -> {size, variant, customQty}
+  let toastTimer = null;
 
   const t = (k, vars = {}) => (window.I18N[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
   const L = o => (o ? o[lang] || o.en : "");
   const other = o => (lang === "en" ? o.te : o.en);
   const rs = n => "₹" + Math.round(n).toLocaleString("en-IN");
-  const priceOf = (p, size) => Math.round((p.price * size) / 5) * 5;
-  const sizeText = (p, size) => size < 1 ? `${Math.round(size * 1000)} ${p.unit === "L" ? "ml" : "g"}` : `${size} ${p.unit === "L" ? "L" : "kg"}`;
-  const pick = p => chosen[p.id] || (chosen[p.id] = { size: p.sizes.includes(1) ? 1 : p.sizes[p.sizes.length - 1], variant: 0 });
-  const keyOf = i => `${i.id}|${i.size}|${i.variant}`;
+  const priceOf = (p, size) => size === "custom" ? null : Math.round((p.price * size) / 5) * 5;
+  const sizeText = (p, size, customQty = "") => {
+    if (size === "custom") return customQty ? `${t("customDefault")}: ${customQty}` : t("customOption");
+    return size < 1 ? `${Math.round(size * 1000)} ${p.unit === "L" ? "ml" : "g"}` : `${size} ${p.unit === "L" ? "L" : "kg"}`;
+  };
+  const pick = p => chosen[p.id] || (chosen[p.id] = { size: p.sizes.includes(1) ? 1 : p.sizes[0], variant: 0, customQty: "" });
+  const keyOf = i => i.size === "custom"
+    ? `${i.id}|custom|${i.variant}|${(i.customQty || "").trim().toLowerCase()}`
+    : `${i.id}|${i.size}|${i.variant}`;
   const inCart = i => cart.find(c => keyOf(c) === keyOf(i));
   const itemName = (i, l = lang) => {
     const p = byId[i.id], v = p.variants && p.variants[i.variant];
@@ -30,30 +46,87 @@
   };
   const wa = text => `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(text)}`;
 
-  /* ---------- catalogue ---------- */
-  function control(p) {
-    const sel = { id: p.id, ...pick(p) };
-    const line = inCart(sel);
-    return line
-      ? `<div class="qty"><button type="button" data-step="-1" data-key="${keyOf(sel)}" aria-label="${t("less")}">−</button><span aria-live="polite">${line.qty}</span><button type="button" data-step="1" data-key="${keyOf(sel)}" aria-label="${t("more")}">+</button></div>`
-      : `<button type="button" class="add" data-add="${p.id}">${t("addToCart")}</button>`;
+  function showToast(name) {
+    const toast = $("#toast");
+    $("#toastMsg").textContent = t("addedToast", { name });
+    toast.hidden = false;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      $("#cartCount").animate([{ scale: 1 }, { scale: 1.3 }, { scale: 1 }], { duration: 280 });
+    }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 3200);
   }
 
-  function selectors(p) {
+  /* ---------- catalogue ---------- */
+  function currentSelection(p) {
     const c = pick(p);
-    const variants = p.variants ? `<select data-variant="${p.id}" aria-label="${t("variety")}">${p.variants.map((v, n) => `<option value="${n}" ${n === c.variant ? "selected" : ""}>${L(v)}</option>`).join("")}</select>` : "";
-    return `${variants}<select data-size="${p.id}" aria-label="${t("packSize")}">${p.sizes.map(s => `<option value="${s}" ${s === c.size ? "selected" : ""}>${sizeText(p, s)} - ${rs(priceOf(p, s))}</option>`).join("")}</select>`;
+    return {
+      id: p.id,
+      size: c.size,
+      variant: c.variant,
+      customQty: c.size === "custom" ? (c.customQty.trim() || t("customDefault")) : ""
+    };
+  }
+
+  function control(p, full = false) {
+    const sel = currentSelection(p);
+    const line = inCart(sel);
+    return line
+      ? `<div class="qty"><button type="button" data-step="-1" data-key="${esc(keyOf(sel))}" aria-label="${t("less")}">−</button><span aria-live="polite">${line.qty}</span><button type="button" data-step="1" data-key="${esc(keyOf(sel))}" aria-label="${t("more")}">+</button></div>`
+      : `<button type="button" class="add" data-add="${p.id}">${full ? t("addToCart") : t("addShort")}</button>`;
+  }
+
+  /* Compact, uniform single-row pill dropdown for cards; 1-tap pills inside detail modal */
+  function cardSelectors(p) {
+    const c = pick(p);
+    const variants = p.variants ? `<select class="select-pill" data-variant="${p.id}" aria-label="${t("variety")}">${p.variants.map((v, n) => `<option value="${n}" ${n === c.variant ? "selected" : ""}>${esc(L(v))}</option>`).join("")}</select>` : "";
+    const sizeSelect = `<select class="select-pill" data-size="${p.id}" aria-label="${t("packSize")}">${
+      p.sizes.map(s => `<option value="${s}" ${s === c.size ? "selected" : ""}>${sizeText(p, s)} — ${rs(priceOf(p, s))}</option>`).join("")
+    }<option value="custom" ${c.size === "custom" ? "selected" : ""}>${t("customOption")} (${rs(p.price)}/${p.unit})</option></select>`;
+    const customInput = c.size === "custom"
+      ? `<input type="text" class="custom-qty" data-custom="${p.id}" value="${esc(c.customQty)}" placeholder="${esc(t("customPlaceholder"))}" aria-label="${esc(t("customOption"))}">`
+      : "";
+    return `<div class="pack-controls">${variants}${sizeSelect}${customInput}</div>`;
+  }
+
+  function modalSelectors(p) {
+    const c = pick(p);
+    const variants = p.variants ? `<select class="select-pill" data-variant="${p.id}" aria-label="${t("variety")}">${p.variants.map((v, n) => `<option value="${n}" ${n === c.variant ? "selected" : ""}>${esc(L(v))}</option>`).join("")}</select>` : "";
+    const pills = `<div class="size-pills" role="group" aria-label="${t("packSize")}">${
+      p.sizes.map(s => `<button type="button" class="size-pill" data-size-btn="${p.id}" data-size-val="${s}" aria-pressed="${s === c.size}">${sizeText(p, s)}</button>`).join("")
+    }<button type="button" class="size-pill" data-size-btn="${p.id}" data-size-val="custom" aria-pressed="${c.size === "custom"}">${t("customOption")}</button></div>`;
+    const customInput = c.size === "custom"
+      ? `<input type="text" class="custom-qty" data-custom="${p.id}" value="${esc(c.customQty)}" placeholder="${esc(t("customPlaceholder"))}" aria-label="${esc(t("customOption"))}">`
+      : "";
+    return `<div class="pack-controls">${variants}${pills}${customInput}</div>`;
+  }
+
+  function priceHtml(p) {
+    const c = pick(p);
+    if (c.size === "custom") {
+      return `${rs(p.price)} <small>/ ${p.unit} · ${t("customOption")}</small>`;
+    }
+    return `${rs(priceOf(p, c.size))} <small>/ ${sizeText(p, c.size)}</small>`;
   }
 
   function card(p) {
-    return `<article class="product" data-card="${p.id}">
-      <button type="button" class="photo" data-open="${p.id}" aria-label="${t("details")}: ${L(p.name)}"><img src="images/products/${p.img}.jpg" alt="${p.name.en}" loading="lazy" width="640" height="480"></button>
+    const hasInCart = cart.some(i => i.id === p.id);
+    return `<article class="product${hasInCart ? " is-in-cart" : ""}" data-card="${p.id}">
+      <button type="button" class="photo" data-open="${p.id}" aria-label="${t("details")}: ${esc(L(p.name))}">
+        <img src="images/products/${p.img}.jpg" alt="${esc(p.name.en)}" loading="lazy" width="640" height="480">
+        ${hasInCart ? `<span class="cart-tag">${t("inCartBadge")}</span>` : ""}
+        <span class="info-fab" aria-hidden="true">i</span>
+      </button>
       <div class="product-body">
-        <h3>${L(p.name)}</h3><span class="alt">${other(p.name)}</span>
-        <button type="button" class="more" data-open="${p.id}">${t("details")}</button>
-        <div class="price">${rs(priceOf(p, pick(p).size))} <small>/ ${sizeText(p, pick(p).size)}</small></div>
-        ${selectors(p)}
-        <div class="buy">${control(p)}</div>
+        <div class="product-head">
+          <h4 class="p-title"><button type="button" data-open="${p.id}">${esc(L(p.name))}</button></h4>
+          <span class="alt">${esc(other(p.name))}</span>
+        </div>
+        ${cardSelectors(p)}
+        <div class="card-foot">
+          <div class="price">${priceHtml(p)}</div>
+          <div class="buy">${control(p)}</div>
+        </div>
       </div></article>`;
   }
 
@@ -61,8 +134,48 @@
     const q = $("#search").value.trim().toLowerCase();
     const list = P.filter(p => (cat === "all" || p.cat === cat) &&
       (!q || [p.name.en, p.name.te, p.keywords || "", ...(p.variants || []).flatMap(v => [v.en, v.te])].join(" ").toLowerCase().includes(q)));
-    $("#grid").innerHTML = list.map(card).join("");
+
+    if (cat === "all" && !q) {
+      $("#catalog").innerHTML = CATS.map(c => {
+        const items = list.filter(p => p.cat === c.id);
+        if (!items.length) return "";
+        return `<div class="cat-group" data-group="${c.id}">
+          <div class="cat-group-head">
+            <h3>${esc(L(c.name))} <small>${items.length}</small></h3>
+            ${items.length > 4 ? `<button type="button" class="cat-view-btn" data-cat="${c.id}">${t("viewAllCat")} (${items.length}) &rarr;</button>` : ""}
+          </div>
+          <div class="grid">${items.slice(0, 4).map(card).join("")}</div>
+        </div>`;
+      }).join("");
+    } else {
+      $("#catalog").innerHTML = `<div class="grid">${list.map(card).join("")}</div>`;
+    }
+
     $("#noResult").hidden = list.length > 0;
+    $("#resultCount").textContent = t("showingCount", { n: list.length });
+  }
+
+  function updateSelection(id) {
+    const p = byId[id], c = pick(p);
+    for (const root of $$(`[data-card="${id}"], [data-card-detail="${id}"]`)) {
+      const size = $("[data-size]", root), variant = $("[data-variant]", root);
+      if (size) size.value = c.size;
+      if (variant) variant.value = c.variant;
+      $$("[data-size-btn]", root).forEach(btn => btn.setAttribute("aria-pressed", btn.dataset.sizeVal === String(c.size)));
+      const input = $("[data-custom]", root);
+      if (c.size !== "custom") input?.remove();
+      else if (!input) {
+        const field = document.createElement("input");
+        field.className = "custom-qty";
+        field.dataset.custom = id;
+        field.value = c.customQty;
+        field.placeholder = t("customPlaceholder");
+        field.setAttribute("aria-label", t("customOption"));
+        $(".pack-controls", root).append(field);
+      }
+      $(".price", root).innerHTML = priceHtml(p);
+      $(".buy", root).innerHTML = control(p, !!root.dataset.cardDetail);
+    }
   }
 
   function refreshCard(id) {
@@ -70,67 +183,92 @@
     if (el) el.outerHTML = card(byId[id]);
   }
 
-  function renderChips() {
-    $("#chips").innerHTML = [{ id: "all", name: { en: "All", te: "అన్నీ" } }, ...CATS]
-      .map(c => `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${c.id === cat}">${L(c.name)}</button>`).join("");
+  function renderCategories() {
+    const counts = P.reduce((a, p) => ((a[p.cat] = (a[p.cat] || 0) + 1), a), {});
+    $("#catShowcase").innerHTML = [
+      { id: "all", name: { en: t("catAll"), te: "అన్నీ" }, thumb: "rice-black", n: P.length },
+      ...CATS.map(c => ({ ...c, n: counts[c.id] || 0 }))
+    ].map(c => `<button type="button" class="cat-tile" data-cat="${c.id}" aria-pressed="${c.id === cat}">
+        <img src="images/products/${c.thumb}.jpg" alt="" loading="lazy" width="54" height="54">
+        <span>${esc(L(c.name))}</span>
+        <small>${c.n}</small>
+      </button>`).join("");
   }
 
   /* ---------- product details ---------- */
   function openDetail(id) {
     const p = byId[id], d = $("#detail");
-    const block = (k, v) => v ? `<h4>${t(k)}</h4><p>${L(v)}</p>` : "";
+    const block = (k, v) => v ? `<h4>${t(k)}</h4><p>${esc(L(v))}</p>` : "";
     d.dataset.id = id;
     d.innerHTML = `<button type="button" class="x" data-close aria-label="${t("close")}">&times;</button>
-      <img class="sheet-img" src="images/products/${p.img}.jpg" alt="${p.name.en}">
-      <div class="sheet-body" data-card-detail="${id}">
-        <h3>${L(p.name)} <span class="alt">${other(p.name)}</span></h3>
-        ${block("whatIs", p.about)}${block("howUse", p.use)}${block("howStore", p.store)}${block("goodKnow", p.tip)}
-        <h4>${t("packSize")}</h4>${selectors(p)}
-        <div class="buy">${control(p)}</div>
-        <p style="margin-top:12px"><a class="btn outline" target="_blank" rel="noopener" href="${wa(t("askMsg", { p: p.name.en + " (" + p.name.te + ")" }))}">${t("askWa")}</a></p>
+      <div class="sheet-grid">
+        <img class="sheet-img" src="images/products/${p.img}.jpg" alt="${esc(p.name.en)}">
+        <div class="sheet-body" data-card-detail="${id}">
+          <h3>${esc(L(p.name))} <span class="alt">${esc(other(p.name))}</span></h3>
+          <div class="price" style="margin:6px 0 8px">${priceHtml(p)}</div>
+          ${block("whatIs", p.about)}${block("howUse", p.use)}${block("howStore", p.store)}${block("goodKnow", p.tip)}
+          <h4>${t("packSize")}</h4>${modalSelectors(p)}
+          <div class="buy">${control(p, true)}</div>
+          <p style="margin-top:12px"><a class="btn outline" target="_blank" rel="noopener" href="${wa(t("askMsg", { p: p.name.en + " (" + p.name.te + ")" }))}">${t("askWa")}</a></p>
+        </div>
       </div>`;
     if (!d.open) d.showModal();
   }
 
   /* ---------- cart ---------- */
   const totals = () => {
-    const sub = cart.reduce((a, i) => a + priceOf(byId[i.id], i.size) * i.qty, 0);
-    const kg = Math.round(cart.reduce((a, i) => a + i.size * i.qty, 0) * 100) / 100;
+    const sub = cart.reduce((a, i) => a + (i.size === "custom" ? 0 : priceOf(byId[i.id], i.size) * i.qty), 0);
+    const measure = unit => cart.reduce((sum, i) =>
+      sum + (typeof i.size === "number" && byId[i.id].unit === unit ? i.size * i.qty : 0), 0);
+    const kg = measure("kg"), litres = measure("L");
+    const hasCustom = cart.some(i => i.size === "custom");
     const count = cart.reduce((a, i) => a + i.qty, 0);
     const mode = $("#orderForm").elements.delivery.value;
-    const charge = mode === "pickup" ? 0 : S.delivery.charge;
-    return { sub, kg, count, mode, charge, total: sub + charge };
+    return { sub, kg, litres, hasCustom, count, mode };
   };
 
   function renderCart() {
     const x = totals();
-    const homeOk = x.kg >= S.delivery.homeMinKg;
 
     $("#cartEmpty").hidden = cart.length > 0;
     $("#cartFull").hidden = $("#cartFoot").hidden = cart.length === 0;
     $("#cartItems").innerHTML = cart.map(i => {
       const p = byId[i.id];
+      const isCustom = i.size === "custom";
+      const unitLabel = isCustom
+        ? esc(sizeText(p, i.size, i.customQty))
+        : `${sizeText(p, i.size)} · ${rs(priceOf(p, i.size))}`;
+      const lineTotal = isCustom ? `<small class="alt">${t("customPriceLabel")}</small>` : rs(priceOf(p, i.size) * i.qty);
       return `<li><img src="images/products/${p.img}.jpg" alt="">
-        <div><b>${itemName(i)}</b><div class="alt">${sizeText(p, i.size)} · ${rs(priceOf(p, i.size))}</div>
-          <div class="qty"><button type="button" data-step="-1" data-key="${keyOf(i)}" aria-label="${t("less")}">−</button><span>${i.qty}</span><button type="button" data-step="1" data-key="${keyOf(i)}" aria-label="${t("more")}">+</button></div></div>
-        <div class="line-end">${rs(priceOf(p, i.size) * i.qty)}<br><button type="button" class="remove" data-remove="${keyOf(i)}">${t("remove")}</button></div></li>`;
+        <div><b>${esc(itemName(i))}</b><div class="alt">${unitLabel}</div>
+          <div class="qty"><button type="button" data-step="-1" data-key="${esc(keyOf(i))}" aria-label="${t("less")}">−</button><span>${i.qty}</span><button type="button" data-step="1" data-key="${esc(keyOf(i))}" aria-label="${t("more")}">+</button></div></div>
+        <div class="line-end">${lineTotal}<br><button type="button" class="remove" data-remove="${esc(keyOf(i))}">${t("remove")}</button></div></li>`;
     }).join("");
 
-    $("#homeHint").innerHTML = `${t("chargeLine", { c: rs(S.delivery.charge) })}<br>${homeOk ? t("homeOk", { kg: x.kg }) : t("homeNeed", { min: S.delivery.homeMinKg, more: Math.round((S.delivery.homeMinKg - x.kg) * 100) / 100 })}`;
-    const meter = $("#meter");
-    meter.hidden = x.mode === "pickup";
-    meter.firstElementChild.style.width = Math.min(100, (x.kg / S.delivery.homeMinKg) * 100) + "%";
-
     $("#addrFields").hidden = x.mode === "pickup";
-    $("#bill").innerHTML = `<dt>${t("subtotal", { n: x.count, kg: x.kg })}</dt><dd>${rs(x.sub)}</dd>
-      <dt>${t("deliveryCharge")}</dt><dd>${x.charge ? rs(x.charge) : t("free")}</dd>
-      <dt class="total">${t("total")}</dt><dd class="total">${rs(x.total)}</dd>`;
 
+    const itemsBillVal = x.hasCustom
+      ? (x.sub > 0 ? `${rs(x.sub)} + ${t("customDefault")}` : t("customPriceLabel"))
+      : rs(x.sub);
+    const totalBillVal = x.hasCustom
+      ? (x.sub > 0 ? t("totalPlusCustom", { total: rs(x.sub) }) : t("discussedWa"))
+      : rs(x.sub);
+    const deliveryVal = x.mode === "pickup" ? t("free") : t("discussedWa");
+    const weightRow = x.kg > 0 ? `<dt>${t("weightLine")}</dt><dd>${x.kg} kg</dd>` : "";
+
+    $("#bill").innerHTML = `<dt>${t("subtotal", { n: x.count })}</dt><dd>${itemsBillVal}</dd>
+      ${weightRow}
+      ${x.litres ? `<dt>${t("volumeLine")}</dt><dd>${x.litres} L</dd>` : ""}
+      <dt>${t("deliveryCharge")}</dt><dd>${deliveryVal}</dd>
+      <dt class="total">${t("total")}</dt><dd class="total">${totalBillVal}</dd>`;
+
+    updatePreview();
     $("#cartCount").textContent = x.count;
     $("#cartCount").hidden = x.count === 0;
     const mini = $("#miniCart");
     mini.hidden = x.count === 0;
-    mini.textContent = t("viewCart", { n: x.count, total: rs(x.sub) });
+    const miniTotal = x.sub > 0 ? rs(x.sub) + (x.hasCustom ? "+" : "") : t("customDefault");
+    mini.textContent = t("viewCart", { n: x.count, total: miniTotal });
   }
 
   function change(id) {
@@ -139,7 +277,7 @@
     renderCart();
     refreshCard(id);
     const d = $("#detail");
-    if (d.open && d.dataset.id === id) $(".buy", d).innerHTML = control(byId[id]);
+    if (d.open && d.dataset.id === id) $(".buy", d).innerHTML = control(byId[id], true);
   }
 
   function step(key, by) {
@@ -151,24 +289,37 @@
   }
 
   /* ---------- order ---------- */
-  function orderMessage(f) {
+  function orderMessage(f, includeId = true) {
     const x = totals();
     const id = "SKN-" + Date.now().toString(36).toUpperCase().slice(-6);
     const lines = cart.map((i, n) => {
       const p = byId[i.id];
+      if (i.size === "custom") {
+        return `${n + 1}. ${itemName(i, "en")} (${itemName(i, "te")})\n    Custom qty: ${i.customQty || "Custom"} x ${i.qty} (Rate: ${rs(p.price)}/${p.unit})`;
+      }
       return `${n + 1}. ${itemName(i, "en")} (${itemName(i, "te")})\n    ${sizeText(p, i.size)} x ${i.qty} = ${rs(priceOf(p, i.size) * i.qty)}`;
     });
+    const modeLine = x.mode === "pickup"
+      ? "Delivery method: Offline Shop Pickup (A. Konduru)"
+      : x.mode === "cargo"
+        ? "Delivery method: Cargo / Parcel Logistics (charges to be discussed)"
+        : "Delivery method: Home Delivery (charges to be discussed)";
+    const estLine = x.hasCustom
+      ? (x.sub > 0 ? `*Estimated standard items total: ${rs(x.sub)} + custom items*` : "*Pricing to be confirmed on WhatsApp*")
+      : `*Estimated items total: ${rs(x.sub)}*`;
+
     return [
-      `*NEW ORDER - ${id}*`, S.name, "",
+      includeId ? `*NEW ORDER - ${id}*` : "*NEW ORDER*", S.name, "",
       ...lines, "",
-      `Items total: ${rs(x.sub)} (${x.kg} kg)`,
-      x.mode === "pickup" ? "Pickup from shop" : `Home delivery charges: ${rs(x.charge)}`,
-      `*Total: ${rs(x.total)}*`, "",
+      x.kg > 0 ? `Standard pack weight: ${x.kg} kg` : "",
+      x.litres ? `Standard pack volume: ${x.litres} L` : "",
+      modeLine,
+      estLine, "",
       `Name: ${f.name.value.trim()}`,
       `Phone: ${f.phone.value.trim()}`,
       x.mode === "pickup" ? "" : `Address: ${f.address.value.trim()} - ${f.pin.value.trim()}`,
       f.note.value.trim() ? `Note: ${f.note.value.trim()}` : "", "",
-      "Please confirm availability, price and payment."
+      "Please confirm availability, exact price, quantity and delivery/logistics."
     ].filter((l, n, a) => l !== "" || a[n - 1] !== "").join("\n");
   }
 
@@ -196,15 +347,12 @@
     e.preventDefault();
     const f = e.target.elements;
     if (!cart.length) return;
-    const x = totals();
-    if (x.mode === "home" && x.kg < S.delivery.homeMinKg) {
-      $("#formError").textContent = t("errMin", { min: S.delivery.homeMinKg, more: Math.round((S.delivery.homeMinKg - x.kg) * 100) / 100 });
-      $("#formError").hidden = false;
-      return;
-    }
     if (!validate(f)) return;
     const msg = orderMessage(f);
-    store.set("skn-customer", { name: f.name.value, phone: f.phone.value, address: f.address.value, pin: f.pin.value });
+    if ($("#remember").checked) {
+      store.set("skn-customer", { remember: true, name: f.name.value, phone: f.phone.value, address: f.address.value, pin: f.pin.value });
+      $("#forget").hidden = false;
+    }
     window.open(wa(msg), "_blank", "noopener");
 
     $(".sent")?.remove();
@@ -215,17 +363,59 @@
       <a class="btn outline" target="_blank" rel="noopener" href="${wa(msg)}">${t("openWa")}</a>
       <button type="button" class="btn outline" data-copy>${t("copy")}</button>
       <button type="button" class="btn outline" data-clear>${t("clearCart")}</button>`;
-    box.querySelector("[data-copy]").addEventListener("click", ev => {
-      navigator.clipboard?.writeText(msg).then(() => { ev.target.textContent = t("copied"); });
+    box.querySelector("[data-copy]").addEventListener("click", async ev => {
+      try {
+        await navigator.clipboard.writeText(msg);
+        ev.target.textContent = t("copied");
+      } catch {
+        let field = box.querySelector("textarea");
+        if (!field) {
+          const label = document.createElement("label");
+          label.textContent = t("manualCopy");
+          field = document.createElement("textarea");
+          field.readOnly = true;
+          field.value = msg;
+          label.append(field);
+          box.append(label);
+        }
+        field.focus();
+        field.select();
+      }
     });
     $(".drawer-body").prepend(box);
     $(".drawer-body").scrollTop = 0;
   }
 
+  const farmFrames = $$(".farm-frames img");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let farmScene = 0, farmTimer;
+  async function showScene(next) {
+    if (motion.matches || document.hidden) return;
+    const frame = farmFrames[next];
+    farmScene = next;
+    if (frame.dataset.photo && !frame.hasAttribute("src")) {
+      const path = `images/farm/${frame.dataset.photo}`;
+      frame.sizes = "100vw";
+      frame.srcset = `${path}-720.webp 720w, ${path}-1500.webp 1500w`;
+      frame.src = path + "-1500.webp";
+    }
+    try { await frame.decode(); } catch { return; }
+    if (farmScene !== next || motion.matches || document.hidden) return;
+    farmFrames.forEach(image => image.classList.toggle("current", image === frame));
+  }
+  function scheduleFarm() {
+    clearInterval(farmTimer);
+    if (!motion.matches && !document.hidden) {
+      farmTimer = setInterval(() => showScene((farmScene + 1) % farmFrames.length), 6500);
+    }
+  }
+  document.addEventListener("visibilitychange", scheduleFarm);
+  motion.addEventListener("change", scheduleFarm);
+  scheduleFarm();
+
   /* ---------- static content ---------- */
   function renderShop() {
     const f = S.fssai, done = !!f.registrationNo;
-    $("#fssaiChip").textContent = done ? `FSSAI Reg. No. ${f.registrationNo}` : t("chipApplied", { ref: f.referenceNo });
     $("#fssaiCard").innerHTML = `<span class="badge">${done ? t("fssaiDone") : t("fssaiPending")}</span>
       <h3 style="margin-top:12px">${t("fssaiTitle")}</h3>
       <dl>
@@ -236,16 +426,18 @@
         <dt>${t("premises")}</dt><dd>${L(S.address)}</dd>
       </dl>
       <a href="${f.verifyUrl}" target="_blank" rel="noopener">${t("verify")}</a>`;
-    $("#factHome").textContent = t("homeFact", { min: S.delivery.homeMinKg, c: rs(S.delivery.charge) });
-    $("#ownerLine").textContent = `${S.owner} · ${S.phoneDisplay}`;
+    $("#ownerLine").textContent = S.owner;
     $("#addressLine").textContent = L(S.address);
     $("#dirBtn").href = S.mapsLink;
-    const mapSrc = `https://maps.google.com/maps?q=${encodeURIComponent(S.mapsQuery)}&z=14&hl=${lang}&output=embed`;
-    if ($("#map").getAttribute("src") !== mapSrc) $("#map").src = mapSrc;
     $("#callBtn").href = `tel:+${S.whatsapp}`;
+    $("#callBtn").textContent = S.phoneDisplay;
+    $("#mailBtn").href = `mailto:${S.email}`;
+    $("#mailBtn").textContent = S.email;
+    $("#instaBtn").href = `https://www.instagram.com/${S.instagram}/`;
+    $("#instaBtn").textContent = "@" + S.instagram;
     $$("[data-wa]").forEach(a => { a.href = wa(t("helloMsg")); });
-    const vars = { min: S.delivery.homeMinKg, c: rs(S.delivery.charge), phone: S.phoneDisplay };
-    $("#faqList").innerHTML = window.FAQ.map(q => `<details><summary>${L(q.q)}</summary><p>${L(q.a).replace(/\{(\w+)\}/g, (_, v) => vars[v])}</p></details>`).join("");
+    const vars = { phone: S.phoneDisplay };
+    $("#faqList").innerHTML = window.FAQ.map(q => `<details><summary>${esc(L(q.q))}</summary><p>${esc(L(q.a)).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "")}</p></details>`).join("");
   }
 
   function renderAll() {
@@ -257,13 +449,28 @@
     $(".sent")?.remove();
     $("#formError").hidden = true;
     renderShop();
-    renderChips();
+    renderCategories();
     renderGrid();
     renderCart();
   }
 
   /* ---------- events ---------- */
-  const openCart = () => { $("#detail").close(); renderCart(); $("#cart").showModal(); };
+  const menu = $("#menuToggle");
+  function setMenu(open) {
+    menu.setAttribute("aria-expanded", String(open));
+    $("#shopNav").classList.toggle("is-open", open);
+  }
+  menu.onclick = () => setMenu(menu.getAttribute("aria-expanded") !== "true");
+  document.addEventListener("click", e => {
+    if (e.target.closest("#shopNav a") || !e.target.closest("#shopNav, #menuToggle")) setMenu(false);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      setMenu(false);
+      menu.focus();
+    }
+  });
+  const openCart = () => { $("#detail").close(); $("#toast").hidden = true; renderCart(); $("#cart").showModal(); };
 
   document.addEventListener("click", e => {
     if (e.target.matches("dialog")) { e.target.close(); return; } // backdrop
@@ -271,13 +478,44 @@
     if (!b) return;
     const d = b.dataset;
     if (d.open) openDetail(d.open);
-    else if (d.add) { const p = byId[d.add]; cart.push({ id: p.id, ...pick(p), qty: 1 }); change(p.id); }
+    else if (d.sizeBtn) {
+      const id = d.sizeBtn;
+      const val = d.sizeVal === "custom" ? "custom" : Number(d.sizeVal);
+      pick(byId[id]).size = val;
+      const inDetail = b.closest("#detail");
+      updateSelection(id);
+      if (val === "custom") {
+        const inp = $(inDetail ? `#detail [data-custom="${id}"]` : `[data-card="${id}"] [data-custom="${id}"]`);
+        inp?.focus();
+      }
+    }
+    else if (d.add) {
+      const p = byId[d.add];
+      const sel = currentSelection(p);
+      const existing = inCart(sel);
+      if (existing) existing.qty += 1;
+      else cart.push({ ...sel, qty: 1 });
+      change(p.id);
+      showToast(L(p.name));
+    }
     else if (d.step) step(d.key, Number(d.step));
     else if (d.remove) { const line = cart.find(c => keyOf(c) === d.remove); cart = cart.filter(c => c !== line); change(line.id); }
     else if ("clear" in d) { cart = []; store.set("skn-cart", cart); $(".sent")?.remove(); renderGrid(); renderCart(); }
-    else if (d.cat) { cat = d.cat; renderChips(); renderGrid(); }
+    else if (d.cat) {
+      cat = d.cat;
+      if (b.classList.contains("stall")) $("#search").value = "";
+      $$("#catShowcase [data-cat]").forEach(tile => tile.setAttribute("aria-pressed", String(tile.dataset.cat === cat)));
+      renderGrid();
+      if (b.classList.contains("cat-view-btn")) {
+        $("#products").scrollIntoView();
+        $(`#catShowcase [data-cat="${cat}"]`).focus({ preventScroll: true });
+      } else if (matchMedia("(min-width: 960px)").matches) {
+        $("#products").scrollIntoView();
+      }
+    }
     else if ("close" in d) b.closest("dialog").close();
-    else if (b.id === "cartBtn" || b.id === "miniCart") openCart();
+    else if (b.id === "cartBtn" || b.id === "miniCart" || b.id === "toastBtn") openCart();
+    else if (b.id === "emptyBrowse") { $("#cart").close(); $("#products").scrollIntoView(); }
     else if (b.id === "langBtn") { lang = lang === "en" ? "te" : "en"; store.set("skn-lang", lang); renderAll(); }
   });
 
@@ -285,17 +523,69 @@
     const d = e.target.dataset;
     const id = d.size || d.variant;
     if (id) {
-      pick(byId[id])[d.size ? "size" : "variant"] = Number(e.target.value);
+      const c = pick(byId[id]);
+      if (d.size) c.size = e.target.value === "custom" ? "custom" : Number(e.target.value);
+      else c.variant = Number(e.target.value);
       const inDetail = e.target.closest("#detail");
-      refreshCard(id);
-      if (inDetail) openDetail(id);
+      updateSelection(id);
+      if (d.size && c.size === "custom") {
+        const inp = $(inDetail ? `#detail [data-custom="${id}"]` : `[data-card="${id}"] [data-custom="${id}"]`);
+        inp?.focus();
+      }
     } else if (e.target.name === "delivery") { $("#formError").hidden = true; renderCart(); }
   });
 
+  document.addEventListener("input", e => {
+    const id = e.target.dataset.custom;
+    if (!id) return;
+    const p = byId[id];
+    pick(p).customQty = e.target.value;
+    const cardBuy = $(`[data-card="${id}"] .buy`);
+    if (cardBuy) cardBuy.innerHTML = control(p);
+    const det = $("#detail");
+    if (det.open && det.dataset.id === id) {
+      $(".buy", det).innerHTML = control(p, true);
+      const otherInput = e.target.closest("#detail")
+        ? $(`[data-card="${id}"] [data-custom="${id}"]`)
+        : $(`[data-custom="${id}"]`, det);
+      if (otherInput) otherInput.value = e.target.value;
+    }
+  });
+
   $("#search").addEventListener("input", renderGrid);
+  function updatePreview() {
+    if ($("#draftPreview").open) $("#draftText").textContent = orderMessage($("#orderForm").elements, false);
+  }
+  $("#draftPreview").addEventListener("toggle", updatePreview);
+  $("#orderForm").addEventListener("input", updatePreview);
+  $("#resetCatalog").onclick = () => {
+    cat = "all";
+    $("#search").value = "";
+    renderCategories();
+    renderGrid();
+    $("#search").focus();
+  };
   $("#orderForm").addEventListener("submit", placeOrder);
 
-  const saved = store.get("skn-customer", {});
-  Object.entries(saved).forEach(([k, v]) => { const el = $("#orderForm").elements[k]; if (el) el.value = v; });
+  const saved = store.get("skn-customer", null);
+  const customerFields = ["name", "phone", "address", "pin"];
+  function forgetCustomer() {
+    try { localStorage.removeItem("skn-customer"); } catch { /* storage unavailable */ }
+    $("#forget").hidden = true;
+    $("#remember").checked = false;
+  }
+  if (saved?.remember === true) {
+    $("#remember").checked = true;
+    $("#forget").hidden = false;
+    customerFields.forEach(k => { if (typeof saved[k] === "string") $("#orderForm").elements[k].value = saved[k]; });
+  } else if (saved) forgetCustomer();
+  $("#remember").onchange = e => { if (!e.target.checked) forgetCustomer(); };
+  $("#forget").onclick = () => {
+    forgetCustomer();
+    customerFields.forEach(k => { $("#orderForm").elements[k].value = ""; });
+    $(".sent")?.remove();
+    updatePreview();
+    $("#orderForm").elements.name.focus();
+  };
   renderAll();
 })();

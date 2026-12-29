@@ -1,6 +1,8 @@
 /* SHOP SETTINGS - edit this file to change contact, delivery and licence details. */
 window.SHOP = {
   name: "Sabari's Karthikeyan Naturals",
+  email: "sabarinadh9966@gmail.com",
+  instagram: "sabari8321",
   owner: "P. Sabarinath",
 
   // WhatsApp number that receives orders: country code + number, digits only.
@@ -14,12 +16,13 @@ window.SHOP = {
 
   // "Get directions" opens this link.
   mapsLink: "https://maps.app.goo.gl/r4wvYpDUZjRvWpkf7?g_st=aw",
-  // What the embedded map searches for. For an exact pin, put "latitude,longitude" here.
-  mapsQuery: "A. Konduru, NTR District, Andhra Pradesh 521226",
+  // Exact shop pin (latitude,longitude) from Google Maps link.
+  mapsQuery: "16.967450,80.649988",
 
+  // Ordering & delivery options: offline shop pickup, home delivery, and cargo parcel logistics.
+  // Quantities and delivery/cargo charges are discussed directly with the customer on WhatsApp.
   delivery: {
-    homeMinKg: 25,   // minimum order weight for home delivery (1 litre counts as 1 kg)
-    charge: 350      // home delivery (courier parcel) charges in rupees
+    modes: ["pickup", "home", "cargo"]
   },
 
   fssai: {
