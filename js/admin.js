@@ -376,7 +376,7 @@
       repo: gf.repo.value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, ""),
       branch: gf.branch.value.trim() || "main",
       prefix,
-      token: gf.token.value.trim()
+      token: gf.token.value.replace(/\s+/g, "")
     };
   }
 
@@ -394,10 +394,13 @@
   });
 
   async function ghApi(cfg, path, method = "GET", body = null) {
-    const res = await fetch(`https://api.github.com/repos/${cfg.repo}/${path}`, {
+    const url = path
+      ? `https://api.github.com/repos/${cfg.repo}/${path}`
+      : `https://api.github.com/repos/${cfg.repo}`;
+    const res = await fetch(url, {
       method,
       headers: {
-        "Authorization": `Bearer ${cfg.token}`,
+        "Authorization": `Bearer ${cfg.token.replace(/\s+/g, "")}`,
         "Accept": "application/vnd.github+json",
         ...(body ? { "Content-Type": "application/json" } : {})
       },
