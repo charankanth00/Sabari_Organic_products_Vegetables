@@ -24,7 +24,6 @@
       (i.variant ?? 0) < (p.variants?.length || 1);
   }).map(i => ({ ...i, variant: i.variant ?? 0 })) : [];
   const chosen = {}; // product id -> {size, variant, customQty}
-  let toastTimer = null;
 
   const t = (k, vars = {}) => (window.I18N[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
   const L = o => (o ? o[lang] || o.en : "");
@@ -53,8 +52,6 @@
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       $("#cartCount").animate([{ scale: 1 }, { scale: 1.3 }, { scale: 1 }], { duration: 280 });
     }
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.hidden = true; }, 3200);
   }
 
   /* ---------- catalogue ---------- */
@@ -265,6 +262,7 @@
     updatePreview();
     $("#cartCount").textContent = x.count;
     $("#cartCount").hidden = x.count === 0;
+    if (x.count === 0) $("#toast").hidden = true;
     const mini = $("#miniCart");
     mini.hidden = x.count === 0;
     const miniTotal = x.sub > 0 ? rs(x.sub) + (x.hasCustom ? "+" : "") : t("customDefault");
