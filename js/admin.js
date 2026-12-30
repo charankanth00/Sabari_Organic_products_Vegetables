@@ -15,6 +15,7 @@
   let state = { shop: {}, cats: [], products: [], faq: [], pendingImages: {} };
   let editingIndex = -1;
   let baseCommitSha = "";
+  let publishedCommitSha = "";
   let isPublishing = false;
   let isSavingProduct = false;
   let draftTimer = null;
@@ -81,6 +82,7 @@
       products: state.products,
       faq: state.faq,
       pendingImages: state.pendingImages,
+      baseCommitSha,
       savedAt: Date.now()
     };
     try {
@@ -118,6 +120,7 @@
       faq: clone(published.faq),
       pendingImages: {}
     };
+    baseCommitSha = publishedCommitSha;
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
     renderCategorySelects();
     renderProducts();
@@ -161,7 +164,7 @@
     $("#prodRows").innerHTML = rows.map(({ p, idx }) => {
       const thumbSrc = state.pendingImages[p.img]
         ? `data:image/jpeg;base64,${state.pendingImages[p.img]}`
-        : `images/products/${encodeURIComponent(p.img)}.jpg`;
+        : `images/products/${encodeURIComponent(p.img)}.jpg${p.imgV ? `?v=${encodeURIComponent(p.imgV)}` : ""}`;
       const pendingBadge = state.pendingImages[p.img] ? `<span class="pending-dot">New photo</span>` : "";
       return `<tr data-idx="${idx}">
         <td><img class="thumb" src="${thumbSrc}" alt="" loading="lazy" onerror="this.style.opacity='0.3'"></td>
@@ -259,16 +262,16 @@
     pf.keywords.value = p.keywords || "";
     pf.img.value = p.img || "";
     $("#dlgPhotoFile").value = "";
-    updateDialogPreview(p.img);
+    updateDialogPreview(p.img, p.imgV);
     dlg.showModal();
   }
 
-  function updateDialogPreview(imgName) {
+  function updateDialogPreview(imgName, imgV = "") {
     const prev = $("#dlgPhotoPreview");
     if (imgName && state.pendingImages[imgName]) {
       prev.src = `data:image/jpeg;base64,${state.pendingImages[imgName]}`;
     } else if (imgName) {
-      prev.src = `images/products/${encodeURIComponent(imgName)}.jpg`;
+      prev.src = `images/products/${encodeURIComponent(imgName)}.jpg${imgV ? `?v=${encodeURIComponent(imgV)}` : ""}`;
     } else {
       prev.removeAttribute("src");
     }
@@ -330,6 +333,7 @@
           ctx.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh);
           const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
           state.pendingImages[imgKey] = dataUrl.split(",")[1];
+          pf.img.dataset.uploadedAt = String(Date.now());
           $("#dlgPhotoPreview").src = dataUrl;
           scheduleDraftSave();
         } catch {
@@ -386,6 +390,11 @@
         img
       };
       if (existing?.variants?.length) obj.variants = existing.variants;
+      if (state.pendingImages[img]) {
+        obj.imgV = pf.img.dataset.uploadedAt || String(Date.now());
+      } else if (existing?.imgV && existing.img === img) {
+        obj.imgV = existing.imgV;
+      }
       if (pf.tipEn.value.trim() || pf.tipTe.value.trim()) {
         obj.tip = { en: pf.tipEn.value.trim(), te: pf.tipTe.value.trim() };
       }
@@ -629,12 +638,38 @@
     return data;
   }
 
-  async function detectBaseCommit(cfg) {
-    if (!cfg.repo || !cfg.token) return;
-    try {
-      const ref = await ghApi(cfg, `git/ref/heads/${encodeURIComponent(cfg.branch)}`);
-      baseCommitSha = ref.object?.sha || "";
-    } catch { /* silent on startup */ }
+  const fromBase64Utf8 = b64 => {
+    const bin = atob(b64.replace(/\s+/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  };
+
+  async function loadPublishedFromGitHub(cfg) {
+    const ref = await ghApi(cfg, `git/ref/heads/${encodeURIComponent(cfg.branch)}`);
+    const commitSha = ref.object?.sha;
+    if (!commitSha) throw new Error("Could not read branch HEAD commit.");
+    const commit = await ghApi(cfg, `git/commits/${commitSha}`);
+    const treeSha = commit.tree?.sha;
+    if (!treeSha) throw new Error("Could not read commit tree.");
+    const tree = await ghApi(cfg, `git/trees/${treeSha}?recursive=1`);
+    const byPath = Object.fromEntries((tree.tree || []).filter(t => t.type === "blob").map(t => [t.path, t.sha]));
+
+    async function readJsonBlob(relPath) {
+      const sha = byPath[`${cfg.prefix}${relPath}`];
+      if (!sha) throw new Error(`Missing ${relPath} in repository revision ${commitSha.slice(0, 7)}.`);
+      const blob = await ghApi(cfg, `git/blobs/${sha}`);
+      return JSON.parse(fromBase64Utf8(blob.content));
+    }
+
+    const [shop, categories, products, faq] = await Promise.all([
+      readJsonBlob("data/shop.json"),
+      readJsonBlob("data/categories.json"),
+      readJsonBlob("data/products.json"),
+      readJsonBlob("data/faq.json")
+    ]);
+    window.SKNData.validateData(shop, categories, products, faq);
+    return { commitSha, shop, categories, products, faq };
   }
 
   $("#btnTestGh").addEventListener("click", async () => {
@@ -642,10 +677,20 @@
     if (!cfg.repo || !cfg.token) { showStatus("Enter repository (owner/repo) and token first.", "err"); return; }
     try {
       const repoInfo = await ghApi(cfg, "");
-      const ref = await ghApi(cfg, `git/ref/heads/${encodeURIComponent(cfg.branch)}`);
-      baseCommitSha = ref.object?.sha || "";
+      const ghData = await loadPublishedFromGitHub(cfg);
+      if (!hasUnsavedChanges()) {
+        publishedCommitSha = ghData.commitSha;
+        baseCommitSha = ghData.commitSha;
+        published = { shop: clone(ghData.shop), cats: clone(ghData.categories), products: clone(ghData.products), faq: clone(ghData.faq) };
+        state = { shop: clone(ghData.shop), cats: clone(ghData.categories), products: clone(ghData.products), faq: clone(ghData.faq), pendingImages: {} };
+        renderCategorySelects();
+        renderProducts();
+        renderCatsAndFaq();
+        loadShopForm();
+        updateDirtyUI();
+      }
       saveGh(cfg);
-      showStatus(`Connected to ${repoInfo.full_name} (branch: ${cfg.branch}, HEAD: ${baseCommitSha.slice(0, 7)}).`);
+      showStatus(`Connected to ${repoInfo.full_name} (branch: ${cfg.branch}, HEAD: ${ghData.commitSha.slice(0, 7)}).`);
     } catch (err) {
       showStatus(`GitHub connection failed: ${err.message}`, "err");
     }
@@ -683,7 +728,7 @@
           return;
         }
       } catch {
-        // Pages API may not be enabled or token lacks pages:read; stop polling cleanly
+        showStatus(`Repository commit ${commitSha.slice(0, 7)} succeeded. Automatic deployment verification is unavailable — check GitHub Pages/Actions directly.`, "warn");
         return;
       }
     }
@@ -721,7 +766,20 @@
       const headCommitSha = ref.object?.sha;
       if (!headCommitSha) throw new Error("Could not read branch HEAD commit.");
 
-      if (baseCommitSha && baseCommitSha !== headCommitSha) {
+      if (!baseCommitSha) {
+        const repoData = await loadPublishedFromGitHub(cfg);
+        const matchesRepo =
+          toJson(published.shop) === toJson(repoData.shop) &&
+          toJson(published.cats) === toJson(repoData.categories) &&
+          toJson(published.products) === toJson(repoData.products) &&
+          toJson(published.faq) === toJson(repoData.faq);
+        if (!matchesRepo) {
+          throw new Error(`Publish conflict detected: your draft was based on an unverified or older revision (${repoData.commitSha.slice(0, 7)} has newer data). Your local draft is preserved. Export your data or discard & reload before publishing.`);
+        }
+        baseCommitSha = repoData.commitSha;
+      }
+
+      if (baseCommitSha !== headCommitSha) {
         throw new Error(`Publish conflict detected: repository was updated externally (${baseCommitSha.slice(0, 7)} → ${headCommitSha.slice(0, 7)}). Your local draft is preserved. Export your data or reload to merge before publishing.`);
       }
 
@@ -756,6 +814,7 @@
         force: false
       });
 
+      publishedCommitSha = newCommit.sha;
       baseCommitSha = newCommit.sha;
       published = {
         shop: clone(state.shop),
@@ -782,8 +841,23 @@
   /* ---------- Init ---------- */
   async function initAdmin() {
     loadGhForm();
+    const cfg = loadGh();
     try {
-      const data = await window.SKNData.loadAll({ revalidate: true });
+      let data;
+      let ghError = "";
+      if (cfg.repo && cfg.token) {
+        try {
+          const ghData = await loadPublishedFromGitHub(cfg);
+          publishedCommitSha = ghData.commitSha;
+          baseCommitSha = ghData.commitSha;
+          data = ghData;
+        } catch (err) {
+          ghError = err.message;
+        }
+      }
+      if (!data) {
+        data = await window.SKNData.loadAll({ revalidate: true, bustCache: true });
+      }
       published = {
         shop: clone(data.shop),
         cats: clone(data.categories),
@@ -799,6 +873,7 @@
       };
 
       let recovered = false;
+      let draftStale = false;
       try {
         const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
         if (draft && draft.shop && Array.isArray(draft.cats) && Array.isArray(draft.products) && Array.isArray(draft.faq)) {
@@ -810,7 +885,18 @@
             pendingImages: draft.pendingImages || {}
           };
           recovered = hasUnsavedChanges();
-          if (!recovered) localStorage.removeItem(DRAFT_KEY);
+          if (recovered) {
+            if (draft.baseCommitSha) {
+              if (baseCommitSha && draft.baseCommitSha !== baseCommitSha) {
+                draftStale = true;
+              }
+              baseCommitSha = draft.baseCommitSha;
+            } else if (baseCommitSha) {
+              baseCommitSha = "";
+            }
+          } else {
+            localStorage.removeItem(DRAFT_KEY);
+          }
         }
       } catch { /* corrupted draft ignored */ }
 
@@ -819,10 +905,13 @@
       renderCatsAndFaq();
       loadShopForm();
       updateDirtyUI();
-      detectBaseCommit(loadGh());
 
-      if (recovered) {
+      if (recovered && draftStale) {
+        showStatus("Recovered unpublished draft from an older repository revision. Publishing is blocked until you review/export or discard changes.", "warn");
+      } else if (recovered) {
         showStatus("Recovered unpublished local draft changes from your previous session.", "warn");
+      } else if (ghError) {
+        showStatus(`Loaded from deployed site (GitHub sync skipped: ${ghError}).`, "warn");
       }
     } catch (err) {
       showStatus(`Failed to load shop data: ${err.message}`, "err");

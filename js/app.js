@@ -24,10 +24,11 @@
   const L = o => (o ? o[lang] || o.en : "");
   const other = o => (lang === "en" ? o.te : o.en);
   const rs = n => "₹" + Math.round(n).toLocaleString("en-IN");
+  const imgSrc = p => `images/products/${encodeURIComponent(p.img)}.jpg${p.imgV ? `?v=${encodeURIComponent(p.imgV)}` : ""}`;
   const priceOf = (p, size) => {
     if (size === "custom") return null;
     const raw = Number(p.price) * Number(size);
-    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    if (!Number.isFinite(raw) || raw <= 0) return null;
     return Math.max(5, Math.round(raw / 5) * 5);
   };
   const roundMeasure = n => Math.round(n * 1000) / 1000;
@@ -111,7 +112,7 @@
     const hasInCart = cart.some(i => i.id === p.id);
     return `<article class="product${hasInCart ? " is-in-cart" : ""}" data-card="${p.id}">
       <button type="button" class="photo" data-open="${p.id}" aria-label="${t("details")}: ${esc(L(p.name))}">
-        <img src="images/products/${encodeURIComponent(p.img)}.jpg" alt="${esc(p.name.en)}" loading="lazy" width="640" height="480" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+        <img src="${imgSrc(p)}" alt="${esc(p.name.en)}" loading="lazy" width="640" height="480" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         ${hasInCart ? `<span class="cart-tag">${t("inCartBadge")}</span>` : ""}
         <span class="info-fab" aria-hidden="true">i</span>
       </button>
@@ -208,7 +209,7 @@
     d.dataset.id = id;
     d.innerHTML = `<button type="button" class="x" data-close aria-label="${t("close")}">&times;</button>
       <div class="sheet-grid">
-        <img class="sheet-img" src="images/products/${encodeURIComponent(p.img)}.jpg" alt="${esc(p.name.en)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+        <img class="sheet-img" src="${imgSrc(p)}" alt="${esc(p.name.en)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         <div class="sheet-body" data-card-detail="${id}">
           <h3>${esc(L(p.name))} <span class="alt">${esc(other(p.name))}</span></h3>
           <div class="price" style="margin:6px 0 8px">${priceHtml(p)}</div>
@@ -253,7 +254,7 @@
         ? esc(sizeText(p, i.size, i.customQty))
         : `${sizeText(p, i.size)} · ${rs(priceOf(p, i.size))}`;
       const lineTotal = isCustom ? `<small class="alt">${t("customPriceLabel")}</small>` : rs(priceOf(p, i.size) * i.qty);
-      return `<li><img src="images/products/${encodeURIComponent(p.img)}.jpg" alt="" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+      return `<li><img src="${imgSrc(p)}" alt="" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         <div><b>${esc(itemName(i))}</b><div class="alt">${unitLabel}</div>
           <div class="qty"><button type="button" data-step="-1" data-key="${esc(keyOf(i))}" aria-label="${t("less")}">−</button><span>${i.qty}</span><button type="button" data-step="1" data-key="${esc(keyOf(i))}" aria-label="${t("more")}">+</button></div></div>
         <div class="line-end">${lineTotal}<br><button type="button" class="remove" data-remove="${esc(keyOf(i))}">${t("remove")}</button></div></li>`;
@@ -314,7 +315,7 @@
     return pendingOrderId;
   }
 
-  function orderMessage(f, includeId = true) {
+  function orderMessage(f, includeId = true, { pricesUnverified = false } = {}) {
     const x = totals();
     const id = includeId ? generateOrderId() : "";
     const lines = cart.map((i, n) => {
@@ -344,6 +345,7 @@
       `Phone: ${f.phone.value.trim()}`,
       x.mode === "pickup" ? "" : `Address: ${f.address.value.trim()} - ${f.pin.value.trim()}`,
       f.note.value.trim() ? `Note: ${f.note.value.trim()}` : "", "",
+      pricesUnverified ? "Note: Latest catalog could not be verified online; prices are subject to confirmation." : "",
       "Please confirm availability, exact price, quantity and delivery/logistics."
     ].filter((l, n, a) => l !== "" || a[n - 1] !== "").join("\n");
   }
@@ -368,50 +370,83 @@
     return !first;
   }
 
-  function placeOrder(e) {
+  async function placeOrder(e) {
     e.preventDefault();
     if (isSubmittingOrder) return;
     const f = e.target.elements;
     if (!cart.length) return;
     if (!validate(f)) return;
     isSubmittingOrder = true;
-    setTimeout(() => { isSubmittingOrder = false; }, 1200);
-    const msg = orderMessage(f);
-    if ($("#remember").checked) {
-      store.set("skn-customer", { remember: true, name: f.name.value, phone: f.phone.value, address: f.address.value, pin: f.pin.value });
-      $("#forget").hidden = false;
-    }
-    window.open(wa(msg), "_blank", "noopener");
+    const submitBtn = $('#orderForm button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
 
-    $(".sent")?.remove();
-    const box = document.createElement("div");
-    box.className = "sent";
-    box.setAttribute("role", "status");
-    box.innerHTML = `<b>${t("sentTitle")}</b><p>${t("sentText", { phone: S.phoneDisplay })}</p>
-      <a class="btn outline" target="_blank" rel="noopener" href="${wa(msg)}">${t("openWa")}</a>
-      <button type="button" class="btn outline" data-copy>${t("copy")}</button>
-      <button type="button" class="btn outline" data-clear>${t("clearCart")}</button>`;
-    box.querySelector("[data-copy]").addEventListener("click", async ev => {
+    try {
+      let pricesUnverified = false;
       try {
-        await navigator.clipboard.writeText(msg);
-        ev.target.textContent = t("copied");
-      } catch {
-        let field = box.querySelector("textarea");
-        if (!field) {
-          const label = document.createElement("label");
-          label.textContent = t("manualCopy");
-          field = document.createElement("textarea");
-          field.readOnly = true;
-          field.value = msg;
-          label.append(field);
-          box.append(label);
+        const fresh = await window.SKNData.loadAll({ revalidate: true, bustCache: true });
+        S = fresh.shop;
+        CATS = fresh.categories;
+        P = fresh.products;
+        FAQ = fresh.faq;
+        byId = Object.fromEntries(P.map(p => [p.id, p]));
+        const changed = syncCartWithCatalog();
+        if (changed) {
+          pendingOrderId = "";
+          if (cart.length > 0) cartNotices.push({ key: "cartRevalChanged", vars: {} });
+          renderAll();
+          $(".drawer-body").scrollTop = 0;
+          return;
         }
-        field.focus();
-        field.select();
+      } catch {
+        pricesUnverified = true;
+        if (!cartNotices.some(n => n.key === "cartRevalFailed")) {
+          cartNotices.push({ key: "cartRevalFailed", vars: {} });
+        }
+        renderCartNotices();
       }
-    });
-    $(".drawer-body").prepend(box);
-    $(".drawer-body").scrollTop = 0;
+
+      const msg = orderMessage(f, true, { pricesUnverified });
+      if ($("#remember").checked) {
+        store.set("skn-customer", { remember: true, name: f.name.value, phone: f.phone.value, address: f.address.value, pin: f.pin.value });
+        $("#forget").hidden = false;
+      }
+      window.open(wa(msg), "_blank", "noopener");
+
+      $(".sent")?.remove();
+      const box = document.createElement("div");
+      box.className = "sent";
+      box.setAttribute("role", "status");
+      box.innerHTML = `<b>${t("sentTitle")}</b><p>${t("sentText", { phone: S.phoneDisplay })}</p>
+        <a class="btn outline" target="_blank" rel="noopener" href="${wa(msg)}">${t("openWa")}</a>
+        <button type="button" class="btn outline" data-copy>${t("copy")}</button>
+        <button type="button" class="btn outline" data-clear>${t("clearCart")}</button>`;
+      box.querySelector("[data-copy]").addEventListener("click", async ev => {
+        try {
+          await navigator.clipboard.writeText(msg);
+          ev.target.textContent = t("copied");
+        } catch {
+          let field = box.querySelector("textarea");
+          if (!field) {
+            const label = document.createElement("label");
+            label.textContent = t("manualCopy");
+            field = document.createElement("textarea");
+            field.readOnly = true;
+            field.value = msg;
+            label.append(field);
+            box.append(label);
+          }
+          field.focus();
+          field.select();
+        }
+      });
+      $(".drawer-body").prepend(box);
+      $(".drawer-body").scrollTop = 0;
+    } finally {
+      setTimeout(() => {
+        isSubmittingOrder = false;
+        if (submitBtn) submitBtn.disabled = false;
+      }, 1200);
+    }
   }
 
   const farmFrames = $$(".farm-frames img");
@@ -674,6 +709,7 @@
     cart = nextCart;
     cartNotices = notices;
     if (changed) store.set("skn-cart", cart);
+    return changed;
   }
 
   $("#dismissNotice").addEventListener("click", () => {

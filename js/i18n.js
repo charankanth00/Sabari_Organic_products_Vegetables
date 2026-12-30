@@ -95,6 +95,8 @@ window.I18N = {
     cartItemRemoved: "Removed \"{name}\" because it is no longer available.",
     cartSizeRemoved: "Removed \"{name}\" because the selected pack size ({size}) is no longer available.",
     cartVariantRemoved: "Removed \"{name}\" because the selected variety is no longer available.",
+    cartRevalChanged: "Catalog updated while you were browsing. Please review the changes above and tap Order on WhatsApp again to confirm.",
+    cartRevalFailed: "Could not verify latest prices online. Final prices and availability will be confirmed on WhatsApp.",
     dismissNotice: "Dismiss"
   },
   te: {
@@ -192,6 +194,8 @@ window.I18N = {
     cartItemRemoved: "\"{name}\" ప్రస్తుతం అందుబాటులో లేనందున కార్ట్ నుండి తొలగించబడింది.",
     cartSizeRemoved: "\"{name}\" ({size}) ప్యాక్ సైజు అందుబాటులో లేనందున తొలగించబడింది.",
     cartVariantRemoved: "\"{name}\" రకం అందుబాటులో లేనందున తొలగించబడింది.",
+    cartRevalChanged: "మీరు బ్రౌజ్ చేస్తున్న సమయంలో ధరలు లేదా ఉత్పత్తులు మారాయి. పై వివరాలను చూసి మళ్ళీ 'వాట్సాప్‌లో ఆర్డర్ చేయండి' నొక్కండి.",
+    cartRevalFailed: "తాజా ధరలను ఆన్‌లైన్‌లో తనిఖీ చేయలేకపోయాము. ఖచ్చితమైన ధర మరియు స్టాక్ వాట్సాప్‌లో నిర్ధారిస్తాం.",
     dismissNotice: "సరే"
   }
 };
