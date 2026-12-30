@@ -1,10 +1,11 @@
 (function () {
   "use strict";
-  const S = window.SHOP, P = window.PRODUCTS, CATS = window.CATEGORIES;
-  const byId = Object.fromEntries(P.map(p => [p.id, p]));
+  let S = {}, P = [], CATS = [], FAQ = [];
+  let byId = {};
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  const FALLBACK_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23ecf6ee'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2314432f' font-family='sans-serif' font-size='26'%3ENatural Product%3C/text%3E%3C/svg%3E";
 
   const store = {
     get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -13,23 +14,23 @@
 
   let lang = store.get("skn-lang", "en") === "te" ? "te" : "en";
   let cat = "all";
-  const savedCart = store.get("skn-cart", []);
-  let cart = Array.isArray(savedCart) ? savedCart.filter(i => {
-    if (!i || !Object.hasOwn(byId, i.id)) return false;
-    const p = byId[i.id];
-    return Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 999 &&
-      (i.size === "custom" || p.sizes.includes(i.size)) &&
-      (i.customQty == null || typeof i.customQty === "string") &&
-      Number.isInteger(i.variant ?? 0) && (i.variant ?? 0) >= 0 &&
-      (i.variant ?? 0) < (p.variants?.length || 1);
-  }).map(i => ({ ...i, variant: i.variant ?? 0 })) : [];
+  let cart = [];
+  let cartNotices = []; // { key, vars }
+  let pendingOrderId = "";
+  let isSubmittingOrder = false;
   const chosen = {}; // product id -> {size, variant, customQty}
 
   const t = (k, vars = {}) => (window.I18N[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
   const L = o => (o ? o[lang] || o.en : "");
   const other = o => (lang === "en" ? o.te : o.en);
   const rs = n => "₹" + Math.round(n).toLocaleString("en-IN");
-  const priceOf = (p, size) => size === "custom" ? null : Math.round((p.price * size) / 5) * 5;
+  const priceOf = (p, size) => {
+    if (size === "custom") return null;
+    const raw = Number(p.price) * Number(size);
+    if (!Number.isFinite(raw) || raw <= 0) return 0;
+    return Math.max(5, Math.round(raw / 5) * 5);
+  };
+  const roundMeasure = n => Math.round(n * 1000) / 1000;
   const sizeText = (p, size, customQty = "") => {
     if (size === "custom") return customQty ? `${t("customDefault")}: ${customQty}` : t("customOption");
     return size < 1 ? `${Math.round(size * 1000)} ${p.unit === "L" ? "ml" : "g"}` : `${size} ${p.unit === "L" ? "L" : "kg"}`;
@@ -110,7 +111,7 @@
     const hasInCart = cart.some(i => i.id === p.id);
     return `<article class="product${hasInCart ? " is-in-cart" : ""}" data-card="${p.id}">
       <button type="button" class="photo" data-open="${p.id}" aria-label="${t("details")}: ${esc(L(p.name))}">
-        <img src="images/products/${p.img}.jpg" alt="${esc(p.name.en)}" loading="lazy" width="640" height="480">
+        <img src="images/products/${encodeURIComponent(p.img)}.jpg" alt="${esc(p.name.en)}" loading="lazy" width="640" height="480" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         ${hasInCart ? `<span class="cart-tag">${t("inCartBadge")}</span>` : ""}
         <span class="info-fab" aria-hidden="true">i</span>
       </button>
@@ -128,6 +129,13 @@
   }
 
   function renderGrid() {
+    if (!P.length) {
+      $("#catalog").innerHTML = `<div class="empty"><p>${esc(t("emptyCatalog"))}</p><a class="btn primary" data-wa="hello" target="_blank" rel="noopener">${esc(t("chat"))}</a></div>`;
+      $("#noResult").hidden = true;
+      $("#resultCount").textContent = t("showingCount", { n: 0 });
+      $$("[data-wa]", $("#catalog")).forEach(a => { a.href = wa(t("helloMsg")); });
+      return;
+    }
     const q = $("#search").value.trim().toLowerCase();
     const list = P.filter(p => (cat === "all" || p.cat === cat) &&
       (!q || [p.name.en, p.name.te, p.keywords || "", ...(p.variants || []).flatMap(v => [v.en, v.te])].join(" ").toLowerCase().includes(q)));
@@ -182,11 +190,12 @@
 
   function renderCategories() {
     const counts = P.reduce((a, p) => ((a[p.cat] = (a[p.cat] || 0) + 1), a), {});
+    const allThumb = P[0]?.img || CATS[0]?.thumb || "";
     $("#catShowcase").innerHTML = [
-      { id: "all", name: { en: t("catAll"), te: "అన్నీ" }, thumb: "rice-black", n: P.length },
+      { id: "all", name: { en: t("catAll"), te: "అన్నీ" }, thumb: allThumb, n: P.length },
       ...CATS.map(c => ({ ...c, n: counts[c.id] || 0 }))
     ].map(c => `<button type="button" class="cat-tile" data-cat="${c.id}" aria-pressed="${c.id === cat}">
-        <img src="images/products/${c.thumb}.jpg" alt="" loading="lazy" width="54" height="54">
+        <img src="images/products/${encodeURIComponent(c.thumb)}.jpg" alt="" loading="lazy" width="54" height="54" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         <span>${esc(L(c.name))}</span>
         <small>${c.n}</small>
       </button>`).join("");
@@ -199,7 +208,7 @@
     d.dataset.id = id;
     d.innerHTML = `<button type="button" class="x" data-close aria-label="${t("close")}">&times;</button>
       <div class="sheet-grid">
-        <img class="sheet-img" src="images/products/${p.img}.jpg" alt="${esc(p.name.en)}">
+        <img class="sheet-img" src="images/products/${encodeURIComponent(p.img)}.jpg" alt="${esc(p.name.en)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         <div class="sheet-body" data-card-detail="${id}">
           <h3>${esc(L(p.name))} <span class="alt">${esc(other(p.name))}</span></h3>
           <div class="price" style="margin:6px 0 8px">${priceHtml(p)}</div>
@@ -215,8 +224,8 @@
   /* ---------- cart ---------- */
   const totals = () => {
     const sub = cart.reduce((a, i) => a + (i.size === "custom" ? 0 : priceOf(byId[i.id], i.size) * i.qty), 0);
-    const measure = unit => cart.reduce((sum, i) =>
-      sum + (typeof i.size === "number" && byId[i.id].unit === unit ? i.size * i.qty : 0), 0);
+    const measure = unit => roundMeasure(cart.reduce((sum, i) =>
+      sum + (typeof i.size === "number" && byId[i.id].unit === unit ? i.size * i.qty : 0), 0));
     const kg = measure("kg"), litres = measure("L");
     const hasCustom = cart.some(i => i.size === "custom");
     const count = cart.reduce((a, i) => a + i.qty, 0);
@@ -224,8 +233,16 @@
     return { sub, kg, litres, hasCustom, count, mode };
   };
 
+  function renderCartNotices() {
+    const box = $("#cartNotice");
+    if (!cartNotices.length) { box.hidden = true; return; }
+    $("#cartNoticeList").innerHTML = cartNotices.map(n => `<li>${esc(t(n.key, n.vars))}</li>`).join("");
+    box.hidden = false;
+  }
+
   function renderCart() {
     const x = totals();
+    renderCartNotices();
 
     $("#cartEmpty").hidden = cart.length > 0;
     $("#cartFull").hidden = $("#cartFoot").hidden = cart.length === 0;
@@ -236,7 +253,7 @@
         ? esc(sizeText(p, i.size, i.customQty))
         : `${sizeText(p, i.size)} · ${rs(priceOf(p, i.size))}`;
       const lineTotal = isCustom ? `<small class="alt">${t("customPriceLabel")}</small>` : rs(priceOf(p, i.size) * i.qty);
-      return `<li><img src="images/products/${p.img}.jpg" alt="">
+      return `<li><img src="images/products/${encodeURIComponent(p.img)}.jpg" alt="" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
         <div><b>${esc(itemName(i))}</b><div class="alt">${unitLabel}</div>
           <div class="qty"><button type="button" data-step="-1" data-key="${esc(keyOf(i))}" aria-label="${t("less")}">−</button><span>${i.qty}</span><button type="button" data-step="1" data-key="${esc(keyOf(i))}" aria-label="${t("more")}">+</button></div></div>
         <div class="line-end">${lineTotal}<br><button type="button" class="remove" data-remove="${esc(keyOf(i))}">${t("remove")}</button></div></li>`;
@@ -270,6 +287,7 @@
   }
 
   function change(id) {
+    pendingOrderId = "";
     store.set("skn-cart", cart);
     $(".sent")?.remove();
     renderCart();
@@ -287,9 +305,18 @@
   }
 
   /* ---------- order ---------- */
+  function generateOrderId() {
+    if (!pendingOrderId) {
+      const timePart = Date.now().toString(36).toUpperCase().slice(-5);
+      const randPart = Math.random().toString(36).toUpperCase().slice(2, 6);
+      pendingOrderId = `SKN-${timePart}-${randPart}`;
+    }
+    return pendingOrderId;
+  }
+
   function orderMessage(f, includeId = true) {
     const x = totals();
-    const id = "SKN-" + Date.now().toString(36).toUpperCase().slice(-6);
+    const id = includeId ? generateOrderId() : "";
     const lines = cart.map((i, n) => {
       const p = byId[i.id];
       if (i.size === "custom") {
@@ -343,9 +370,12 @@
 
   function placeOrder(e) {
     e.preventDefault();
+    if (isSubmittingOrder) return;
     const f = e.target.elements;
     if (!cart.length) return;
     if (!validate(f)) return;
+    isSubmittingOrder = true;
+    setTimeout(() => { isSubmittingOrder = false; }, 1200);
     const msg = orderMessage(f);
     if ($("#remember").checked) {
       store.set("skn-customer", { remember: true, name: f.name.value, phone: f.phone.value, address: f.address.value, pin: f.pin.value });
@@ -435,7 +465,7 @@
     $("#instaBtn").textContent = "@" + S.instagram;
     $$("[data-wa]").forEach(a => { a.href = wa(t("helloMsg")); });
     const vars = { phone: S.phoneDisplay };
-    $("#faqList").innerHTML = window.FAQ.map(q => `<details><summary>${esc(L(q.q))}</summary><p>${esc(L(q.a)).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "")}</p></details>`).join("");
+    $("#faqList").innerHTML = FAQ.map(q => `<details><summary>${esc(L(q.q))}</summary><p>${esc(L(q.a)).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "")}</p></details>`).join("");
   }
 
   function renderAll() {
@@ -491,17 +521,22 @@
       const p = byId[d.add];
       const sel = currentSelection(p);
       const existing = inCart(sel);
-      if (existing) existing.qty += 1;
-      else cart.push({ ...sel, qty: 1 });
+      if (existing) existing.qty = Math.min(999, existing.qty + 1);
+      else cart.push({
+        ...sel,
+        qty: 1,
+        unitPrice: p.price,
+        packPrice: priceOf(p, sel.size),
+        nameSnapshot: itemName(sel, lang)
+      });
       change(p.id);
       showToast(L(p.name));
     }
     else if (d.step) step(d.key, Number(d.step));
-    else if (d.remove) { const line = cart.find(c => keyOf(c) === d.remove); cart = cart.filter(c => c !== line); change(line.id); }
-    else if ("clear" in d) { cart = []; store.set("skn-cart", cart); $(".sent")?.remove(); renderGrid(); renderCart(); }
+    else if (d.remove) { const line = cart.find(c => keyOf(c) === d.remove); if (line) { cart = cart.filter(c => c !== line); change(line.id); } }
+    else if ("clear" in d) { cart = []; pendingOrderId = ""; store.set("skn-cart", cart); $(".sent")?.remove(); renderGrid(); renderCart(); }
     else if (d.cat) {
       cat = d.cat;
-      if (b.classList.contains("stall")) $("#search").value = "";
       $$("#catShowcase [data-cat]").forEach(tile => tile.setAttribute("aria-pressed", String(tile.dataset.cat === cat)));
       renderGrid();
       if (b.classList.contains("cat-view-btn")) {
@@ -585,5 +620,88 @@
     updatePreview();
     $("#orderForm").elements.name.focus();
   };
-  renderAll();
+  function syncCartWithCatalog() {
+    const savedCart = store.get("skn-cart", []);
+    if (!Array.isArray(savedCart)) { cart = []; return; }
+    const nextCart = [];
+    const notices = [];
+    let changed = false;
+
+    for (const raw of savedCart) {
+      if (!raw || typeof raw !== "object" || !raw.id) { changed = true; continue; }
+      const p = Object.hasOwn(byId, raw.id) ? byId[raw.id] : null;
+      const label = raw.nameSnapshot || (p ? p.name[lang] || p.name.en : raw.id);
+      if (!p) {
+        notices.push({ key: "cartItemRemoved", vars: { name: label } });
+        changed = true;
+        continue;
+      }
+      const variant = raw.variant ?? 0;
+      if (!Number.isInteger(variant) || variant < 0 || variant >= (p.variants?.length || 1)) {
+        notices.push({ key: "cartVariantRemoved", vars: { name: label } });
+        changed = true;
+        continue;
+      }
+      if (raw.size !== "custom" && !p.sizes.includes(raw.size)) {
+        notices.push({ key: "cartSizeRemoved", vars: { name: label, size: sizeText(p, raw.size) } });
+        changed = true;
+        continue;
+      }
+      if (!Number.isInteger(raw.qty) || raw.qty <= 0 || raw.qty > 999) { changed = true; continue; }
+      if (raw.customQty != null && typeof raw.customQty !== "string") { changed = true; continue; }
+
+      const currentPackPrice = priceOf(p, raw.size);
+      if (raw.size !== "custom" && typeof raw.packPrice === "number" && raw.packPrice !== currentPackPrice) {
+        notices.push({
+          key: "cartPriceUpdated",
+          vars: { name: itemName({ id: raw.id, variant }, lang), oldPrice: rs(raw.packPrice), newPrice: rs(currentPackPrice) }
+        });
+        changed = true;
+      }
+
+      nextCart.push({
+        id: raw.id,
+        size: raw.size,
+        variant,
+        customQty: raw.customQty || "",
+        qty: raw.qty,
+        unitPrice: p.price,
+        packPrice: currentPackPrice,
+        nameSnapshot: itemName({ id: raw.id, variant }, lang)
+      });
+    }
+
+    cart = nextCart;
+    cartNotices = notices;
+    if (changed) store.set("skn-cart", cart);
+  }
+
+  $("#dismissNotice").addEventListener("click", () => {
+    cartNotices = [];
+    renderCartNotices();
+  });
+
+  async function initStorefront() {
+    $("#loadError").hidden = true;
+    try {
+      const data = await window.SKNData.loadAll({ revalidate: true });
+      S = data.shop;
+      CATS = data.categories;
+      P = data.products;
+      FAQ = data.faq;
+      byId = Object.fromEntries(P.map(p => [p.id, p]));
+      syncCartWithCatalog();
+      renderAll();
+    } catch {
+      $("#loadError").hidden = false;
+      $("#catalog").innerHTML = "";
+      $("#resultCount").textContent = "";
+      document.documentElement.lang = lang;
+      $$("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+      $("#langBtn").textContent = lang === "en" ? "తెలుగు" : "English";
+    }
+  }
+
+  $("#retryLoad").addEventListener("click", initStorefront);
+  initStorefront();
 })();

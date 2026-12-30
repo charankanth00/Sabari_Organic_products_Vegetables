@@ -79,6 +79,10 @@
       </div>
 
       <div class="catalog-results">
+      <div class="empty" id="loadError" hidden>
+        <p data-i18n="loadError"></p>
+        <button class="btn primary" id="retryLoad" type="button" data-i18n="retryLoad"></button>
+      </div>
       <div id="catalog"></div>
       <div class="empty" id="noResult" hidden><p data-i18n="noResult"></p><button class="btn outline" id="resetCatalog" type="button" data-i18n="browseProducts"></button> <a class="btn primary" data-wa="hello" target="_blank" rel="noopener" data-i18n="chat"></a></div>
       </div>
@@ -184,6 +188,10 @@
         <button type="button" class="x" data-close aria-label="Close">&times;</button>
       </div>
       <div class="drawer-body">
+        <div class="cart-notice" id="cartNotice" role="status" hidden>
+          <ul id="cartNoticeList"></ul>
+          <button type="button" class="btn outline sm" id="dismissNotice" data-i18n="dismissNotice"></button>
+        </div>
         <div class="empty-cart" id="cartEmpty">
           <p class="empty" data-i18n="cartEmpty"></p>
           <button type="button" class="btn primary" id="emptyBrowse" data-i18n="browseProducts"></button>
@@ -236,9 +244,8 @@
     </form>
   </dialog>
 
-  <script src="js/config.js"></script>
+  <script src="js/data-loader.js"></script>
   <script src="js/i18n.js"></script>
-  <script src="js/products.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

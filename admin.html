@@ -16,10 +16,12 @@
     <div class="adm-brand">
       <img src="images/logo.png" alt="Sabari's Karthikeyan Naturals" height="44">
       <span class="adm-badge">Admin</span>
+      <span class="dirty-badge" id="dirtyBadge" hidden>Unsaved changes</span>
     </div>
     <div class="adm-actions">
       <a class="btn outline" href="index.html" target="_blank" rel="noopener">View Shop &nearr;</a>
-      <button type="button" class="btn outline" id="btnDownloadAll">Download JS Files</button>
+      <button type="button" class="btn danger-outline" id="btnDiscard" hidden>Discard Changes</button>
+      <button type="button" class="btn outline" id="btnDownloadAll">Export All Data</button>
       <button type="button" class="btn primary" id="btnPublish">Publish Live to GitHub</button>
     </div>
   </header>
@@ -82,7 +84,7 @@
     <!-- SHOP & FSSAI TAB -->
     <section class="adm-panel" id="panel-shop" hidden>
       <form id="shopForm" class="card-block grid-2">
-        <h2 class="span-2">Shop &amp; Contact Details (<code>js/config.js</code>)</h2>
+        <h2 class="span-2">Shop &amp; Contact Details (<code>data/shop.json</code>)</h2>
         <label>Shop Name<input name="name" required></label>
         <label>Owner Name<input name="owner" required></label>
         <label>WhatsApp Number (digits with 91)<input name="whatsapp" required></label>
@@ -107,7 +109,7 @@
     <section class="adm-panel" id="panel-github" hidden>
       <div class="card-block">
         <h2>Publish Directly to GitHub Pages</h2>
-        <p class="hint">Because this website is 100% static on GitHub Pages, changes are saved by committing updated <code>js/products.js</code>, <code>js/config.js</code>, and uploaded photos directly to your GitHub repository. Your token is stored <b>only in this browser</b> (<code>localStorage</code>) and never uploaded.</p>
+        <p class="hint">Because this website is 100% static on GitHub Pages, changes are saved by committing updated <code>data/*.json</code> files and uploaded photos in a single atomic commit to your GitHub repository. Your token is stored <b>only in this browser</b> (<code>localStorage</code>) and never uploaded.</p>
         <form id="ghForm" class="grid-2">
           <label>GitHub Repository (<code>owner/repo</code>)<input name="repo" placeholder="e.g. sabari8321/organic-products" required></label>
           <label>Branch<input name="branch" placeholder="main" value="main" required></label>
@@ -132,10 +134,12 @@
 
       <div class="card-block">
         <h2>Manual Fallback (Without GitHub Token)</h2>
-        <p class="hint">You can also download the generated files and upload them to your GitHub repository manually.</p>
+        <p class="hint">Download the generated JSON data files (and any newly uploaded product photos) to replace them manually in your repository.</p>
         <div class="row-gap">
-          <button type="button" class="btn outline" id="btnDlProducts">Download products.js</button>
-          <button type="button" class="btn outline" id="btnDlConfig">Download config.js</button>
+          <button type="button" class="btn outline" id="btnDlProducts">products.json</button>
+          <button type="button" class="btn outline" id="btnDlCats">categories.json</button>
+          <button type="button" class="btn outline" id="btnDlFaq">faq.json</button>
+          <button type="button" class="btn outline" id="btnDlShop">shop.json</button>
         </div>
       </div>
     </section>
@@ -189,8 +193,7 @@
     </form>
   </dialog>
 
-  <script src="js/config.js"></script>
-  <script src="js/products.js"></script>
+  <script src="js/data-loader.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

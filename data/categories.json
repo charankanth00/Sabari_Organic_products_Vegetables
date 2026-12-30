@@ -1,0 +1,50 @@
+[
+  {
+    "id": "grains",
+    "name": {
+      "en": "Rice, dals & millets",
+      "te": "బియ్యం, పప్పులు, చిరుధాన్యాలు"
+    },
+    "thumb": "rice-sona"
+  },
+  {
+    "id": "sweet",
+    "name": {
+      "en": "Jaggery (Bellam)",
+      "te": "బెల్లం"
+    },
+    "thumb": "cane-bellam"
+  },
+  {
+    "id": "oils",
+    "name": {
+      "en": "Wood-pressed oils",
+      "te": "గానుగ నూనెలు"
+    },
+    "thumb": "sunflower-oil"
+  },
+  {
+    "id": "honey",
+    "name": {
+      "en": "Honey & ghee",
+      "te": "తేనె & నెయ్యి"
+    },
+    "thumb": "bee-honey"
+  },
+  {
+    "id": "spices",
+    "name": {
+      "en": "Spices & podis",
+      "te": "మసాలాలు & పొడులు"
+    },
+    "thumb": "chilli-powder"
+  },
+  {
+    "id": "ready",
+    "name": {
+      "en": "Ready mixes",
+      "te": "రెడీ మిక్స్‌లు"
+    },
+    "thumb": "idli-mix"
+  }
+]

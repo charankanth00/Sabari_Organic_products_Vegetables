@@ -323,3 +323,7 @@ html[lang="te"] .farm-story h1 { line-height: 1.28; letter-spacing: 0; font-size
   .footer-inner { grid-template-columns: 1fr; }
   .qr-panel { max-width: 340px; width: 100%; justify-self: center; }
 }
+.cart-notice { background: #fff9e6; border: 1.5px solid var(--sun); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: .85rem; color: var(--ink); }
+.cart-notice ul { margin: 0 0 8px; padding-left: 18px; }
+.cart-notice li + li { margin-top: 4px; }
+.btn.sm { min-height: 32px; padding: 0 12px; font-size: .78rem; }

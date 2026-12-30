@@ -87,7 +87,15 @@ window.I18N = {
     billNote: "No minimum order — exact quantity, final price and delivery/cargo details will be discussed on WhatsApp.",
     placeOrder: "Order on WhatsApp", sendHint: "WhatsApp opens with your order typed. Press Send to discuss & confirm.",
     sentTitle: "One more step: press Send in WhatsApp", sentText: "Your order reaches us only after you press Send. If WhatsApp did not open, use these buttons or call {phone}.",
-    openWa: "Open WhatsApp", copy: "Copy order", copied: "Copied", clearCart: "I have sent it - clear cart"
+    openWa: "Open WhatsApp", copy: "Copy order", copied: "Copied", clearCart: "I have sent it - clear cart",
+    loadError: "Could not load the latest shop catalog. Please check your connection and try again.",
+    retryLoad: "Retry",
+    emptyCatalog: "No products are currently listed. Please contact us on WhatsApp.",
+    cartPriceUpdated: "Price updated for {name}: {oldPrice} → {newPrice}",
+    cartItemRemoved: "Removed \"{name}\" because it is no longer available.",
+    cartSizeRemoved: "Removed \"{name}\" because the selected pack size ({size}) is no longer available.",
+    cartVariantRemoved: "Removed \"{name}\" because the selected variety is no longer available.",
+    dismissNotice: "Dismiss"
   },
   te: {
     shopAddress: "దుకాణం చిరునామా",
@@ -176,6 +184,14 @@ window.I18N = {
     billNote: "కనీస ఆర్డర్ పరిమితి లేదు — ఖచ్చితమైన పరిమాణం, ధర మరియు డెలివరీ/కార్గో వివరాలు వాట్సాప్‌లో మాట్లాడి ఖరారు చేస్తాం.",
     placeOrder: "వాట్సాప్‌లో ఆర్డర్ చేయండి", sendHint: "మీ ఆర్డర్‌తో వాట్సాప్ తెరుచుకుంటుంది. Send నొక్కి మాట్లాడి ఖరారు చేయండి.",
     sentTitle: "ఇంకొక్క అడుగు: వాట్సాప్‌లో Send నొక్కండి", sentText: "మీరు Send నొక్కిన తర్వాతే ఆర్డర్ మాకు చేరుతుంది. వాట్సాప్ తెరవకపోతే ఈ బటన్లు వాడండి లేదా {phone} కు కాల్ చేయండి.",
-    openWa: "వాట్సాప్ తెరవండి", copy: "ఆర్డర్ కాపీ చేయండి", copied: "కాపీ అయింది", clearCart: "పంపాను - కార్ట్ ఖాళీ చేయి"
+    openWa: "వాట్సాప్ తెరవండి", copy: "ఆర్డర్ కాపీ చేయండి", copied: "కాపీ అయింది", clearCart: "పంపాను - కార్ట్ ఖాళీ చేయి",
+    loadError: "తాజా ఉత్పత్తుల జాబితా లోడ్ కాలేదు. దయచేసి ఇంటర్నెట్ చూసి మళ్ళీ ప్రయత్నించండి.",
+    retryLoad: "మళ్ళీ ప్రయత్నించండి",
+    emptyCatalog: "ప్రస్తుతం ఉత్పత్తులు ఏవీ లేవు. దయచేసి వాట్సాప్‌లో సంప్రదించండి.",
+    cartPriceUpdated: "{name} ధర మారింది: {oldPrice} → {newPrice}",
+    cartItemRemoved: "\"{name}\" ప్రస్తుతం అందుబాటులో లేనందున కార్ట్ నుండి తొలగించబడింది.",
+    cartSizeRemoved: "\"{name}\" ({size}) ప్యాక్ సైజు అందుబాటులో లేనందున తొలగించబడింది.",
+    cartVariantRemoved: "\"{name}\" రకం అందుబాటులో లేనందున తొలగించబడింది.",
+    dismissNotice: "సరే"
   }
 };

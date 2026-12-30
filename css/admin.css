@@ -32,6 +32,11 @@ code { background: #eceae2; padding: 1px 5px; border-radius: 4px; font-size: .88
   background: var(--green); color: #fff; font-weight: 800; font-size: .75rem;
   padding: 3px 10px; border-radius: 999px; letter-spacing: .04em; text-transform: uppercase;
 }
+.dirty-badge {
+  background: var(--sun); color: #253421; font-weight: 800; font-size: .75rem;
+  padding: 3px 10px; border-radius: 999px;
+}
+.adm-status.is-warn { border-color: #c88a1e; background: #fff8e6; color: #5c3d06; }
 .adm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .btn {

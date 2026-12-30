@@ -4,31 +4,128 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
-
-  const state = {
-    shop: clone(window.SHOP),
-    cats: clone(window.CATEGORIES),
-    products: clone(window.PRODUCTS),
-    faq: clone(window.FAQ),
-    pendingImages: {}, // imgName -> base64 JPEG (no data: prefix)
-    editingIndex: -1
-  };
+  const toJson = o => JSON.stringify(o, null, 2) + "\n";
 
   const GH_KEY = "skn-gh-admin";
+  const DRAFT_KEY = "skn-admin-draft-v1";
+  const MAX_IMG_BYTES = 15 * 1024 * 1024;
+  const ALLOWED_IMG_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+  let published = { shop: {}, cats: [], products: [], faq: [] };
+  let state = { shop: {}, cats: [], products: [], faq: [], pendingImages: {} };
+  let editingIndex = -1;
+  let baseCommitSha = "";
+  let isPublishing = false;
+  let isSavingProduct = false;
+  let draftTimer = null;
+
   const loadGh = () => {
-    try { return JSON.parse(localStorage.getItem(GH_KEY)) || { repo: "charankanth00/Sabari_Organic_products_Vegetables", branch: "main", prefix: "", token: "" }; }
-    catch { return { repo: "charankanth00/Sabari_Organic_products_Vegetables", branch: "main", prefix: "", token: "" }; }
+    try {
+      return JSON.parse(localStorage.getItem(GH_KEY)) || {
+        repo: "charankanth00/Sabari_Organic_products_Vegetables",
+        branch: "main",
+        prefix: "",
+        token: ""
+      };
+    } catch {
+      return { repo: "charankanth00/Sabari_Organic_products_Vegetables", branch: "main", prefix: "", token: "" };
+    }
   };
   const saveGh = cfg => {
     try { localStorage.setItem(GH_KEY, JSON.stringify(cfg)); } catch { /* private mode */ }
   };
 
-  function showStatus(msg, isErr = false) {
+  function showStatus(msg, level = "ok") {
     const bar = $("#statusBar");
     bar.textContent = msg;
-    bar.classList.toggle("is-err", isErr);
+    bar.classList.toggle("is-err", level === "err" || level === true);
+    bar.classList.toggle("is-warn", level === "warn");
     bar.hidden = false;
   }
+
+  /* ---------- Dirty State & Draft Persistence ---------- */
+  function getChangedFiles() {
+    const files = [];
+    if (toJson(state.products) !== toJson(published.products)) files.push({ path: "data/products.json", content: toJson(state.products) });
+    if (toJson(state.cats) !== toJson(published.cats)) files.push({ path: "data/categories.json", content: toJson(state.cats) });
+    if (toJson(state.faq) !== toJson(published.faq)) files.push({ path: "data/faq.json", content: toJson(state.faq) });
+    if (toJson(state.shop) !== toJson(published.shop)) files.push({ path: "data/shop.json", content: toJson(state.shop) });
+    const images = Object.entries(state.pendingImages).map(([key, b64]) => ({
+      key,
+      path: `images/products/${key}.jpg`,
+      base64: b64
+    }));
+    return { files, images };
+  }
+
+  function hasUnsavedChanges() {
+    const { files, images } = getChangedFiles();
+    return files.length > 0 || images.length > 0;
+  }
+
+  function updateDirtyUI() {
+    const dirty = hasUnsavedChanges();
+    $("#dirtyBadge").hidden = !dirty;
+    $("#btnDiscard").hidden = !dirty;
+  }
+
+  function saveDraftNow() {
+    updateDirtyUI();
+    if (!hasUnsavedChanges()) {
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+      return;
+    }
+    const payload = {
+      shop: state.shop,
+      cats: state.cats,
+      products: state.products,
+      faq: state.faq,
+      pendingImages: state.pendingImages,
+      savedAt: Date.now()
+    };
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...payload, pendingImages: {} }));
+        showStatus("Draft text changes saved, but pending photos exceeded browser storage quota. Publish or export soon.", "warn");
+      } catch {
+        showStatus("Could not autosave draft to browser storage (quota/private mode). Export your files to avoid losing changes.", "warn");
+      }
+    }
+  }
+
+  function scheduleDraftSave() {
+    updateDirtyUI();
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraftNow, 250);
+  }
+
+  window.addEventListener("beforeunload", e => {
+    if (hasUnsavedChanges()) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  $("#btnDiscard").addEventListener("click", () => {
+    if (!hasUnsavedChanges()) return;
+    if (!confirm("Discard all unsaved changes and restore the last published data?")) return;
+    state = {
+      shop: clone(published.shop),
+      cats: clone(published.cats),
+      products: clone(published.products),
+      faq: clone(published.faq),
+      pendingImages: {}
+    };
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+    renderCategorySelects();
+    renderProducts();
+    renderCatsAndFaq();
+    loadShopForm();
+    updateDirtyUI();
+    showStatus("Restored published data. All local draft changes discarded.");
+  });
 
   /* ---------- Tabs ---------- */
   $$(".adm-tab").forEach(tab => {
@@ -48,7 +145,7 @@
       state.cats.map(c => `<option value="${esc(c.id)}">${esc(c.name.en)}</option>`).join("");
     const curFilter = $("#admCatFilter").value || "all";
     $("#admCatFilter").innerHTML = filterOpts;
-    $("#admCatFilter").value = curFilter;
+    $("#admCatFilter").value = [...$("#admCatFilter").options].some(o => o.value === curFilter) ? curFilter : "all";
     $("#dlgCat").innerHTML = state.cats.map(c => `<option value="${esc(c.id)}">${esc(c.name.en)}</option>`).join("");
   }
 
@@ -67,7 +164,7 @@
         : `images/products/${encodeURIComponent(p.img)}.jpg`;
       const pendingBadge = state.pendingImages[p.img] ? `<span class="pending-dot">New photo</span>` : "";
       return `<tr data-idx="${idx}">
-        <td><img class="thumb" src="${thumbSrc}" alt="" loading="lazy"></td>
+        <td><img class="thumb" src="${thumbSrc}" alt="" loading="lazy" onerror="this.style.opacity='0.3'"></td>
         <td><b>${esc(p.name.en)}</b>${pendingBadge}<span class="sub-te">${esc(p.name.te)} · <code>${esc(p.id)}</code></span></td>
         <td>${esc(catName(p.cat))}</td>
         <td><input class="price-in" type="number" min="1" step="1" value="${p.price}" data-price-idx="${idx}" aria-label="Price for ${esc(p.name.en)}"></td>
@@ -86,10 +183,17 @@
   $("#prodRows").addEventListener("change", e => {
     const idx = e.target.dataset.priceIdx;
     if (idx === undefined) return;
-    const val = Math.max(1, Math.round(Number(e.target.value) || 0));
+    const raw = Number(e.target.value);
+    if (!Number.isFinite(raw) || raw < 1) {
+      e.target.value = state.products[idx].price;
+      showStatus(`Invalid price for "${state.products[idx].name.en}". Price must be at least ₹1.`, "err");
+      return;
+    }
+    const val = Math.round(raw);
     state.products[idx].price = val;
     e.target.value = val;
-    showStatus(`Updated price for "${state.products[idx].name.en}" to ₹${val}/${state.products[idx].unit}. Remember to Publish Live to GitHub.`);
+    scheduleDraftSave();
+    showStatus(`Updated price for "${state.products[idx].name.en}" to ₹${val}/${state.products[idx].unit} (unsaved draft).`);
   });
 
   $("#prodRows").addEventListener("click", e => {
@@ -98,12 +202,16 @@
     const delBtn = e.target.closest("[data-del]");
     if (delBtn) {
       const idx = Number(delBtn.dataset.del);
-      const name = state.products[idx].name.en;
-      if (!confirm(`Remove "${name}" from the catalog?`)) return;
+      const removed = state.products[idx];
+      if (!confirm(`Remove "${removed.name.en}" from the catalog?`)) return;
       state.products.splice(idx, 1);
+      if (removed.img && state.pendingImages[removed.img] && !state.products.some(p => p.img === removed.img)) {
+        delete state.pendingImages[removed.img];
+      }
       renderCategorySelects();
       renderProducts();
-      showStatus(`Removed "${name}". Remember to Publish Live to GitHub.`);
+      scheduleDraftSave();
+      showStatus(`Removed "${removed.name.en}" (unsaved draft).`);
     }
   });
 
@@ -112,12 +220,12 @@
   const pf = $("#prodForm").elements;
 
   function openProductDialog(idx = -1) {
-    state.editingIndex = idx;
+    editingIndex = idx;
     const isNew = idx === -1;
     $("#dlgTitle").textContent = isNew ? "Add New Product" : `Edit: ${state.products[idx].name.en}`;
     const p = isNew ? {
       id: "",
-      cat: $("#admCatFilter").value !== "all" ? $("#admCatFilter").value : state.cats[0].id,
+      cat: $("#admCatFilter").value !== "all" ? $("#admCatFilter").value : (state.cats[0]?.id || "grains"),
       price: 100,
       unit: "kg",
       sizes: [0.5, 1, 2, 5, 10, 25],
@@ -134,7 +242,7 @@
     } : state.products[idx];
 
     pf.id.value = p.id;
-    pf.cat.value = p.cat;
+    pf.cat.value = state.cats.some(c => c.id === p.cat) ? p.cat : (state.cats[0]?.id || "");
     pf.price.value = p.price;
     pf.unit.value = p.unit || "kg";
     pf.sizes.value = (p.sizes || [0.5, 1, 2, 5, 10, 25]).join(", ");
@@ -167,8 +275,8 @@
   }
 
   pf.id.addEventListener("input", () => {
-    if (state.editingIndex === -1 && !pf.img.dataset.touched) {
-      pf.img.value = pf.id.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+    if (editingIndex === -1 && !pf.img.dataset.touched) {
+      pf.img.value = pf.id.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
     }
   });
   pf.img.addEventListener("input", () => {
@@ -176,28 +284,57 @@
     updateDialogPreview(pf.img.value.trim());
   });
 
-  // Auto-resize uploaded image to 640x480 JPEG (matching existing product photos)
+  // Auto-resize uploaded image to 640x480 JPEG with validation
   $("#dlgPhotoFile").addEventListener("change", e => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!ALLOWED_IMG_TYPES.has(file.type)) {
+      alert("Please select a valid image file (JPG, PNG, WebP, or GIF).");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_IMG_BYTES) {
+      alert("Image file is too large (max 15 MB). Please choose a smaller photo.");
+      e.target.value = "";
+      return;
+    }
     if (!pf.img.value.trim() && pf.id.value.trim()) pf.img.value = pf.id.value.trim();
-    const imgKey = pf.img.value.trim() || "product-photo";
+    let imgKey = (pf.img.value.trim() || "product-photo").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    const usedByOther = state.products.some((p, i) => i !== editingIndex && p.img === imgKey);
+    if (usedByOther && !confirm(`Another product already uses image "${imgKey}.jpg". Overwrite that shared image? Click Cancel to use a unique image name.`)) {
+      let n = 2;
+      while (state.products.some((p, i) => i !== editingIndex && p.img === `${imgKey}-${n}`)) n++;
+      imgKey = `${imgKey}-${n}`;
+    }
     pf.img.value = imgKey;
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      alert("Failed to read the selected image file.");
+      e.target.value = "";
+    };
     reader.onload = () => {
       const im = new Image();
+      im.onerror = () => {
+        alert("Could not decode the selected image. Please try another JPG/PNG photo.");
+        e.target.value = "";
+      };
       im.onload = () => {
-        const w = 640, h = 480;
-        const canvas = document.createElement("canvas");
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        const scale = Math.max(w / im.width, h / im.height);
-        const dw = im.width * scale, dh = im.height * scale;
-        ctx.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
-        state.pendingImages[imgKey] = dataUrl.split(",")[1];
-        $("#dlgPhotoPreview").src = dataUrl;
+        try {
+          const w = 640, h = 480;
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          const scale = Math.max(w / im.width, h / im.height);
+          const dw = im.width * scale, dh = im.height * scale;
+          ctx.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+          state.pendingImages[imgKey] = dataUrl.split(",")[1];
+          $("#dlgPhotoPreview").src = dataUrl;
+          scheduleDraftSave();
+        } catch {
+          alert("Image processing failed in browser canvas.");
+        }
       };
       im.src = reader.result;
     };
@@ -210,45 +347,69 @@
 
   $("#prodForm").addEventListener("submit", e => {
     e.preventDefault();
-    const id = pf.id.value.trim().toLowerCase();
-    const duplicate = state.products.some((p, i) => p.id === id && i !== state.editingIndex);
-    if (duplicate) { alert(`Product ID "${id}" already exists. Please use a unique ID.`); return; }
+    if (isSavingProduct) return;
+    isSavingProduct = true;
+    try {
+      const id = pf.id.value.trim().toLowerCase();
+      if (!/^[a-z0-9-]+$/.test(id)) { alert("Product ID must use only lowercase letters, numbers, and hyphens."); return; }
+      const duplicate = state.products.some((p, i) => p.id === id && i !== editingIndex);
+      if (duplicate) { alert(`Product ID "${id}" already exists. Please use a unique ID.`); return; }
 
-    const sizes = pf.sizes.value.split(",").map(s => Number(s.trim())).filter(n => Number.isFinite(n) && n > 0);
-    if (!sizes.length) { alert("Please enter at least one valid pack size (e.g. 0.5, 1, 2, 5)."); return; }
+      if (!state.cats.some(c => c.id === pf.cat.value)) { alert("Please select a valid category."); return; }
 
-    const obj = {
-      id,
-      cat: pf.cat.value,
-      name: { en: pf.nameEn.value.trim(), te: pf.nameTe.value.trim() },
-      price: Math.max(1, Math.round(Number(pf.price.value))),
-      unit: pf.unit.value,
-      sizes,
-      about: { en: pf.aboutEn.value.trim(), te: pf.aboutTe.value.trim() },
-      use: { en: pf.useEn.value.trim(), te: pf.useTe.value.trim() },
-      store: { en: pf.storeEn.value.trim(), te: pf.storeTe.value.trim() },
-      img: pf.img.value.trim() || id
-    };
-    if (pf.tipEn.value.trim() || pf.tipTe.value.trim()) {
-      obj.tip = { en: pf.tipEn.value.trim(), te: pf.tipTe.value.trim() };
+      const priceRaw = Number(pf.price.value);
+      if (!Number.isFinite(priceRaw) || priceRaw < 1) { alert("Please enter a valid price (₹1 or higher)."); return; }
+
+      const sizes = [...new Set(
+        pf.sizes.value.split(",").map(s => Number(s.trim())).filter(n => Number.isFinite(n) && n > 0)
+      )].sort((a, b) => a - b);
+      if (!sizes.length) { alert("Please enter at least one valid positive pack size (e.g. 0.5, 1, 2, 5)."); return; }
+
+      const nameEn = pf.nameEn.value.trim();
+      const nameTe = pf.nameTe.value.trim();
+      if (!nameEn || !nameTe) { alert("Please enter both English and Telugu product names."); return; }
+
+      const img = (pf.img.value.trim() || id).replace(/\.jpg$/i, "");
+      if (!/^[a-z0-9-]+$/i.test(img)) { alert("Image file name should contain only letters, numbers, and hyphens."); return; }
+
+      const existing = editingIndex >= 0 ? state.products[editingIndex] : null;
+      const obj = {
+        id,
+        cat: pf.cat.value,
+        name: { en: nameEn, te: nameTe },
+        price: Math.round(priceRaw),
+        unit: pf.unit.value === "L" ? "L" : "kg",
+        sizes,
+        about: { en: pf.aboutEn.value.trim(), te: pf.aboutTe.value.trim() },
+        use: { en: pf.useEn.value.trim(), te: pf.useTe.value.trim() },
+        store: { en: pf.storeEn.value.trim(), te: pf.storeTe.value.trim() },
+        img
+      };
+      if (existing?.variants?.length) obj.variants = existing.variants;
+      if (pf.tipEn.value.trim() || pf.tipTe.value.trim()) {
+        obj.tip = { en: pf.tipEn.value.trim(), te: pf.tipTe.value.trim() };
+      }
+      if (pf.keywords.value.trim()) obj.keywords = pf.keywords.value.trim();
+
+      if (editingIndex === -1) state.products.push(obj);
+      else state.products[editingIndex] = obj;
+
+      dlg.close();
+      renderCategorySelects();
+      renderProducts();
+      scheduleDraftSave();
+      showStatus(`Saved "${obj.name.en}" (unsaved draft). Click "Publish Live to GitHub" when ready.`);
+    } finally {
+      isSavingProduct = false;
     }
-    if (pf.keywords.value.trim()) obj.keywords = pf.keywords.value.trim();
-
-    if (state.editingIndex === -1) state.products.push(obj);
-    else state.products[state.editingIndex] = obj;
-
-    dlg.close();
-    renderCategorySelects();
-    renderProducts();
-    showStatus(`Saved "${obj.name.en}". Click "Publish Live to GitHub" when ready to go live.`);
   });
 
   /* ---------- Categories & FAQ ---------- */
   function renderCatsAndFaq() {
     $("#catRows").innerHTML = state.cats.map((c, i) => `
       <div class="item-card grid-2" data-cat-idx="${i}">
-        <label>Category Name (English)<input value="${esc(c.name.en)}" data-cat-en="${i}"></label>
-        <label>Category Name (Telugu)<input value="${esc(c.name.te)}" data-cat-te="${i}"></label>
+        <label>Category Name (English)<input value="${esc(c.name.en)}" data-cat-en="${i}" required></label>
+        <label>Category Name (Telugu)<input value="${esc(c.name.te)}" data-cat-te="${i}" required></label>
       </div>`).join("");
 
     $("#faqRows").innerHTML = state.faq.map((q, i) => `
@@ -270,6 +431,9 @@
     const d = e.target.dataset;
     if (d.catEn !== undefined) state.cats[d.catEn].name.en = e.target.value;
     if (d.catTe !== undefined) state.cats[d.catTe].name.te = e.target.value;
+    renderCategorySelects();
+    renderProducts();
+    scheduleDraftSave();
   });
 
   $("#faqRows").addEventListener("input", e => {
@@ -278,6 +442,7 @@
     if (d.faqQt !== undefined) state.faq[d.faqQt].q.te = e.target.value;
     if (d.faqAe !== undefined) state.faq[d.faqAe].a.en = e.target.value;
     if (d.faqAt !== undefined) state.faq[d.faqAt].a.te = e.target.value;
+    scheduleDraftSave();
   });
 
   $("#faqRows").addEventListener("click", e => {
@@ -285,11 +450,13 @@
     if (!btn) return;
     state.faq.splice(Number(btn.dataset.delFaq), 1);
     renderCatsAndFaq();
+    scheduleDraftSave();
   });
 
   $("#btnAddFaq").addEventListener("click", () => {
     state.faq.push({ q: { en: "", te: "" }, a: { en: "", te: "" } });
     renderCatsAndFaq();
+    scheduleDraftSave();
   });
 
   /* ---------- Shop & FSSAI Form ---------- */
@@ -330,37 +497,74 @@
       registeredName: sf.regName.value.trim(),
       verifyUrl: sf.verifyUrl.value.trim()
     };
+    scheduleDraftSave();
   }
   $("#shopForm").addEventListener("input", syncShopFromForm);
 
-  /* ---------- File Serialization ---------- */
-  function buildProductsJs() {
-    return `/* PRODUCT LIST - Managed via admin.html */\n(function () {\n  window.CATEGORIES = ${JSON.stringify(state.cats, null, 2)};\n\n  window.PRODUCTS = ${JSON.stringify(state.products, null, 2)};\n\n  /* {phone} is filled from config.js */\n  window.FAQ = ${JSON.stringify(state.faq, null, 2)};\n})();\n`;
+  /* ---------- Validation Before Publish ---------- */
+  function validateAllBeforePublish() {
+    const errors = [];
+    const catIds = new Set();
+    for (const c of state.cats) {
+      if (!c.id || !c.name?.en?.trim() || !c.name?.te?.trim()) {
+        errors.push(`Category "${c.id || "?"}" must have both English and Telugu names.`);
+      }
+      catIds.add(c.id);
+    }
+    const prodIds = new Set();
+    for (const p of state.products) {
+      if (!p.id || !/^[a-z0-9-]+$/.test(p.id)) errors.push(`Invalid product ID: "${p.id}".`);
+      if (prodIds.has(p.id)) errors.push(`Duplicate product ID: "${p.id}".`);
+      prodIds.add(p.id);
+      if (!catIds.has(p.cat)) errors.push(`Product "${p.id}" references missing category "${p.cat}".`);
+      if (!p.name?.en?.trim() || !p.name?.te?.trim()) errors.push(`Product "${p.id}" needs both English and Telugu names.`);
+      if (!Number.isFinite(p.price) || p.price < 1) errors.push(`Product "${p.id}" has invalid price.`);
+      if (!Array.isArray(p.sizes) || !p.sizes.length || p.sizes.some(s => !Number.isFinite(s) || s <= 0)) {
+        errors.push(`Product "${p.id}" has invalid pack sizes.`);
+      }
+    }
+    for (let i = 0; i < state.faq.length; i++) {
+      const f = state.faq[i];
+      if (!f.q?.en?.trim() || !f.a?.en?.trim()) errors.push(`FAQ #${i + 1} needs an English question and answer.`);
+    }
+    if (!state.shop.name?.trim()) errors.push("Shop name is required.");
+    if (!/^\d{10,15}$/.test(state.shop.whatsapp || "")) errors.push("Valid WhatsApp number (digits with country code) is required.");
+    return errors;
   }
 
-  function buildConfigJs() {
-    syncShopFromForm();
-    return `/* SHOP SETTINGS - Managed via admin.html */\nwindow.SHOP = ${JSON.stringify(state.shop, null, 2)};\n`;
-  }
-
-  function downloadFile(filename, text) {
-    const blob = new Blob([text], { type: "application/javascript;charset=utf-8" });
+  /* ---------- Manual Export (JSON + Pending Images) ---------- */
+  function downloadBlob(filename, blob) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  const downloadJson = (filename, obj) => downloadBlob(filename, new Blob([toJson(obj)], { type: "application/json;charset=utf-8" }));
 
-  $("#btnDlProducts").addEventListener("click", () => downloadFile("products.js", buildProductsJs()));
-  $("#btnDlConfig").addEventListener("click", () => downloadFile("config.js", buildConfigJs()));
+  $("#btnDlProducts").addEventListener("click", () => downloadJson("products.json", state.products));
+  $("#btnDlCats").addEventListener("click", () => downloadJson("categories.json", state.cats));
+  $("#btnDlFaq").addEventListener("click", () => downloadJson("faq.json", state.faq));
+  $("#btnDlShop").addEventListener("click", () => downloadJson("shop.json", state.shop));
+
   $("#btnDownloadAll").addEventListener("click", () => {
-    downloadFile("products.js", buildProductsJs());
-    setTimeout(() => downloadFile("config.js", buildConfigJs()), 250);
-    showStatus("Downloaded products.js and config.js. Upload them to your js/ folder on GitHub.");
+    const exports = [
+      () => downloadJson("products.json", state.products),
+      () => downloadJson("categories.json", state.cats),
+      () => downloadJson("faq.json", state.faq),
+      () => downloadJson("shop.json", state.shop),
+      ...Object.entries(state.pendingImages).map(([key, b64]) => () => {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        downloadBlob(`${key}.jpg`, new Blob([bytes], { type: "image/jpeg" }));
+      })
+    ];
+    exports.forEach((fn, i) => setTimeout(fn, i * 220));
+    showStatus(`Exported 4 JSON files${Object.keys(state.pendingImages).length ? " + pending product images" : ""}.`);
   });
 
-  /* ---------- GitHub Publish ---------- */
+  /* ---------- GitHub Atomic Publishing (Git Data API) ---------- */
   const gf = $("#ghForm").elements;
   function loadGhForm() {
     const cfg = loadGh();
@@ -384,12 +588,14 @@
     e.preventDefault();
     const cfg = currentGhFromForm();
     saveGh(cfg);
+    baseCommitSha = "";
     showStatus("GitHub settings saved in this browser.");
   });
 
   $("#btnClearGh").addEventListener("click", () => {
     try { localStorage.removeItem(GH_KEY); } catch { /* ignore */ }
     gf.token.value = "";
+    baseCommitSha = "";
     showStatus("Cleared saved GitHub token from this browser.");
   });
 
@@ -397,82 +603,231 @@
     const url = path
       ? `https://api.github.com/repos/${cfg.repo}/${path}`
       : `https://api.github.com/repos/${cfg.repo}`;
-    const res = await fetch(url, {
-      method,
-      headers: {
-        "Authorization": `Bearer ${cfg.token.replace(/\s+/g, "")}`,
-        "Accept": "application/vnd.github+json",
-        ...(body ? { "Content-Type": "application/json" } : {})
-      },
-      body: body ? JSON.stringify(body) : undefined
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        method,
+        headers: {
+          "Authorization": `Bearer ${cfg.token.replace(/\s+/g, "")}`,
+          "Accept": "application/vnd.github+json",
+          ...(body ? { "Content-Type": "application/json" } : {})
+        },
+        body: body ? JSON.stringify(body) : undefined
+      });
+    } catch {
+      throw new Error("Network connection failed while contacting GitHub.");
+    }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || `GitHub HTTP ${res.status}`);
+    if (!res.ok) {
+      if (res.status === 401) throw new Error("GitHub authentication failed (check your token).");
+      if ((res.status === 403 || res.status === 429) && res.headers.get("X-RateLimit-Remaining") === "0") {
+        throw new Error("GitHub API rate limit exceeded. Please wait a few minutes and try again.");
+      }
+      if (res.status === 404) throw new Error("Repository or branch not found (check owner/repo and branch).");
+      throw new Error(data.message || `GitHub HTTP ${res.status}`);
+    }
     return data;
+  }
+
+  async function detectBaseCommit(cfg) {
+    if (!cfg.repo || !cfg.token) return;
+    try {
+      const ref = await ghApi(cfg, `git/ref/heads/${encodeURIComponent(cfg.branch)}`);
+      baseCommitSha = ref.object?.sha || "";
+    } catch { /* silent on startup */ }
   }
 
   $("#btnTestGh").addEventListener("click", async () => {
     const cfg = currentGhFromForm();
-    if (!cfg.repo || !cfg.token) { showStatus("Enter repository (owner/repo) and token first.", true); return; }
+    if (!cfg.repo || !cfg.token) { showStatus("Enter repository (owner/repo) and token first.", "err"); return; }
     try {
       const repoInfo = await ghApi(cfg, "");
+      const ref = await ghApi(cfg, `git/ref/heads/${encodeURIComponent(cfg.branch)}`);
+      baseCommitSha = ref.object?.sha || "";
       saveGh(cfg);
-      showStatus(`Connected to ${repoInfo.full_name} (default branch: ${repoInfo.default_branch}).`);
+      showStatus(`Connected to ${repoInfo.full_name} (branch: ${cfg.branch}, HEAD: ${baseCommitSha.slice(0, 7)}).`);
     } catch (err) {
-      showStatus(`GitHub connection failed: ${err.message}`, true);
+      showStatus(`GitHub connection failed: ${err.message}`, "err");
     }
   });
 
-  const toBase64Utf8 = str => btoa(unescape(encodeURIComponent(str)));
-
-  async function putRepoFile(cfg, relPath, base64Content, message) {
-    const fullPath = `${cfg.prefix}${relPath}`;
-    let sha;
+  async function findOrphanedImages(cfg, treeSha) {
     try {
-      const existing = await ghApi(cfg, `contents/${fullPath}?ref=${encodeURIComponent(cfg.branch)}`);
-      sha = existing.sha;
-    } catch { /* new file */ }
-    await ghApi(cfg, `contents/${fullPath}`, "PUT", {
-      message,
-      content: base64Content,
-      branch: cfg.branch,
-      ...(sha ? { sha } : {})
-    });
+      const treeData = await ghApi(cfg, `git/trees/${treeSha}?recursive=1`);
+      const imgDir = `${cfg.prefix}images/products/`;
+      const used = new Set([
+        ...state.products.map(p => p.img),
+        ...state.cats.map(c => c.thumb)
+      ]);
+      return (treeData.tree || [])
+        .filter(item => item.type === "blob" && item.path.startsWith(imgDir) && /\.jpg$/i.test(item.path))
+        .map(item => item.path.slice(imgDir.length).replace(/\.jpg$/i, ""))
+        .filter(name => !used.has(name));
+    } catch {
+      return [];
+    }
+  }
+
+  async function pollPagesDeployment(cfg, commitSha) {
+    const maxAttempts = 12;
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise(r => setTimeout(r, 4000));
+      try {
+        const build = await ghApi(cfg, "pages/builds/latest");
+        if (build.commit === commitSha && build.status === "built") {
+          showStatus(`Website deployment successful! Commit ${commitSha.slice(0, 7)} is now live on GitHub Pages.`);
+          return;
+        }
+        if (build.commit === commitSha && build.status === "errored") {
+          showStatus(`Repository commit ${commitSha.slice(0, 7)} succeeded, but GitHub Pages deployment failed.`, "err");
+          return;
+        }
+      } catch {
+        // Pages API may not be enabled or token lacks pages:read; stop polling cleanly
+        return;
+      }
+    }
+    showStatus(`Repository commit ${commitSha.slice(0, 7)} succeeded. Website deployment is still pending on GitHub Pages — check your live site shortly.`, "warn");
   }
 
   $("#btnPublish").addEventListener("click", async () => {
+    if (isPublishing) return;
     const cfg = loadGh();
     if (!cfg.repo || !cfg.token) {
       $$(".adm-tab").find(t => t.dataset.tab === "github").click();
-      showStatus("Please enter your GitHub repository & token in GitHub Publish Setup first (or use Download JS Files).", true);
+      showStatus("Please enter your GitHub repository & token in GitHub Publish Setup first (or use Export All Data).", "err");
       return;
     }
+
+    const { files, images } = getChangedFiles();
+    if (!files.length && !images.length) {
+      showStatus("No changes to publish. Your draft already matches the published data.");
+      return;
+    }
+
+    const valErrors = validateAllBeforePublish();
+    if (valErrors.length) {
+      showStatus(`Cannot publish: ${valErrors[0]}`, "err");
+      return;
+    }
+
+    isPublishing = true;
     const btn = $("#btnPublish");
     btn.disabled = true;
+
     try {
-      const imgEntries = Object.entries(state.pendingImages);
-      for (const [imgKey, b64] of imgEntries) {
-        showStatus(`Uploading photo: images/products/${imgKey}.jpg...`);
-        await putRepoFile(cfg, `images/products/${imgKey}.jpg`, b64, `Admin: add/update product photo ${imgKey}.jpg`);
-        delete state.pendingImages[imgKey];
+      showStatus("Publishing in progress: verifying repository version...");
+      const ref = await ghApi(cfg, `git/ref/heads/${encodeURIComponent(cfg.branch)}`);
+      const headCommitSha = ref.object?.sha;
+      if (!headCommitSha) throw new Error("Could not read branch HEAD commit.");
+
+      if (baseCommitSha && baseCommitSha !== headCommitSha) {
+        throw new Error(`Publish conflict detected: repository was updated externally (${baseCommitSha.slice(0, 7)} → ${headCommitSha.slice(0, 7)}). Your local draft is preserved. Export your data or reload to merge before publishing.`);
       }
-      showStatus("Publishing js/products.js...");
-      await putRepoFile(cfg, "js/products.js", toBase64Utf8(buildProductsJs()), "Admin: update products and FAQ");
-      showStatus("Publishing js/config.js...");
-      await putRepoFile(cfg, "js/config.js", toBase64Utf8(buildConfigJs()), "Admin: update shop settings");
+
+      const headCommit = await ghApi(cfg, `git/commits/${headCommitSha}`);
+      const baseTreeSha = headCommit.tree?.sha;
+      if (!baseTreeSha) throw new Error("Could not read base Git tree.");
+
+      const orphaned = await findOrphanedImages(cfg, baseTreeSha);
+
+      showStatus(`Publishing in progress: uploading ${files.length + images.length} changed file(s)...`);
+      const treeEntries = [];
+
+      for (const f of files) {
+        const blob = await ghApi(cfg, "git/blobs", "POST", { content: f.content, encoding: "utf-8" });
+        treeEntries.push({ path: `${cfg.prefix}${f.path}`, mode: "100644", type: "blob", sha: blob.sha });
+      }
+      for (const img of images) {
+        const blob = await ghApi(cfg, "git/blobs", "POST", { content: img.base64, encoding: "base64" });
+        treeEntries.push({ path: `${cfg.prefix}${img.path}`, mode: "100644", type: "blob", sha: blob.sha });
+      }
+
+      showStatus("Publishing in progress: creating atomic commit...");
+      const newTree = await ghApi(cfg, "git/trees", "POST", { base_tree: baseTreeSha, tree: treeEntries });
+      const newCommit = await ghApi(cfg, "git/commits", "POST", {
+        message: `Admin: publish ${files.length} data file(s) and ${images.length} photo(s)`,
+        tree: newTree.sha,
+        parents: [headCommitSha]
+      });
+
+      await ghApi(cfg, `git/refs/heads/${encodeURIComponent(cfg.branch)}`, "PATCH", {
+        sha: newCommit.sha,
+        force: false
+      });
+
+      baseCommitSha = newCommit.sha;
+      published = {
+        shop: clone(state.shop),
+        cats: clone(state.cats),
+        products: clone(state.products),
+        faq: clone(state.faq)
+      };
+      state.pendingImages = {};
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
       renderProducts();
-      showStatus("Published live to GitHub! GitHub Pages will update your live shop in ~30–60 seconds.");
+      updateDirtyUI();
+
+      const orphanNote = orphaned.length ? ` (Unused photos in repo: ${orphaned.join(", ")})` : "";
+      showStatus(`Repository commit successful (${newCommit.sha.slice(0, 7)}). Website deployment pending on GitHub Pages...${orphanNote}`);
+      pollPagesDeployment(cfg, newCommit.sha);
     } catch (err) {
-      showStatus(`Publish failed: ${err.message}`, true);
+      showStatus(`Publishing failed: ${err.message} Your local draft is preserved.`, "err");
     } finally {
+      isPublishing = false;
       btn.disabled = false;
     }
   });
 
   /* ---------- Init ---------- */
-  renderCategorySelects();
-  renderProducts();
-  renderCatsAndFaq();
-  loadShopForm();
-  loadGhForm();
+  async function initAdmin() {
+    loadGhForm();
+    try {
+      const data = await window.SKNData.loadAll({ revalidate: true });
+      published = {
+        shop: clone(data.shop),
+        cats: clone(data.categories),
+        products: clone(data.products),
+        faq: clone(data.faq)
+      };
+      state = {
+        shop: clone(data.shop),
+        cats: clone(data.categories),
+        products: clone(data.products),
+        faq: clone(data.faq),
+        pendingImages: {}
+      };
+
+      let recovered = false;
+      try {
+        const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+        if (draft && draft.shop && Array.isArray(draft.cats) && Array.isArray(draft.products) && Array.isArray(draft.faq)) {
+          state = {
+            shop: draft.shop,
+            cats: draft.cats,
+            products: draft.products,
+            faq: draft.faq,
+            pendingImages: draft.pendingImages || {}
+          };
+          recovered = hasUnsavedChanges();
+          if (!recovered) localStorage.removeItem(DRAFT_KEY);
+        }
+      } catch { /* corrupted draft ignored */ }
+
+      renderCategorySelects();
+      renderProducts();
+      renderCatsAndFaq();
+      loadShopForm();
+      updateDirtyUI();
+      detectBaseCommit(loadGh());
+
+      if (recovered) {
+        showStatus("Recovered unpublished local draft changes from your previous session.", "warn");
+      }
+    } catch (err) {
+      showStatus(`Failed to load shop data: ${err.message}`, "err");
+    }
+  }
+
+  initAdmin();
 })();

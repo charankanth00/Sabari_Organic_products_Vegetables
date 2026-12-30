@@ -1,5 +1,4 @@
-/* SHOP SETTINGS - Managed via admin.html */
-window.SHOP = {
+{
   "name": "Sabari's Karthikeyan Naturals",
   "email": "sabarinadh9966@gmail.com",
   "instagram": "sabari8321",
@@ -26,4 +25,4 @@ window.SHOP = {
     "registeredName": "SABARIS KARTHIKEYAN NATURALS",
     "verifyUrl": "https://foscos.fssai.gov.in"
   }
-};
+}
