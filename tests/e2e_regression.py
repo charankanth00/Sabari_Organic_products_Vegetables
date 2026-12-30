@@ -295,6 +295,64 @@ with sync_playwright() as p:
           "Publish conflict detected" in lpage.locator("#statusBar").inner_text())
     check("Zero JS page errors on late-auth admin test", len(lerrors) == 0, str(lerrors))
     lctx.close()
+
+    # ==========================================================
+    # 4. FAILED INITIAL LOAD, LANG SWITCH DURING FAILURE,
+    #    MANUAL RETRY, AND TRANSIENT JSON INCONSISTENCY
+    # ==========================================================
+    fctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    fpage = fctx.new_page()
+    ferrors = []
+    fpage.on("pageerror", lambda e: ferrors.append(str(e)))
+
+    shop_fail = {"active": True}
+    def handle_shop_fail(route):
+        if shop_fail["active"]:
+            route.abort("failed")
+        else:
+            route.continue_()
+
+    fpage.route("**/data/shop.json*", handle_shop_fail)
+    fpage.goto(f"{BASE}/index.html", wait_until="networkidle")
+    fpage.wait_for_selector("#loadError:not([hidden])", timeout=5000)
+    check("Failed initial load shows error banner", not fpage.locator("#loadError").is_hidden())
+    check("Zero JS errors on failed initial load", len(ferrors) == 0, str(ferrors))
+
+    # Language switching during failed initialization must not throw
+    fpage.click("#langBtn")
+    check("Language switches to Telugu during load error without JS error",
+          fpage.get_attribute("html", "lang") == "te" and "లోడ్ కాలేదు" in fpage.locator("#loadError").inner_text() and len(ferrors) == 0)
+    fpage.click("#langBtn")
+    check("Language switches back to English during load error",
+          fpage.get_attribute("html", "lang") == "en" and len(ferrors) == 0)
+
+    # Manual retry recovers cleanly
+    shop_fail["active"] = False
+    fpage.click("#retryLoad")
+    fpage.wait_for_selector(".product", timeout=5000)
+    check("Manual retry loads catalog and hides error",
+          fpage.locator("#loadError").is_hidden() and "49" in fpage.locator("#resultCount").inner_text() and len(ferrors) == 0)
+    fctx.close()
+
+    # Transient JSON inconsistency on attempt 1 -> bounded auto-retry recovers on attempt 2
+    tctx = browser.new_context(viewport={"width": 1280, "height": 800})
+    tpage = tctx.new_page()
+    terrors = []
+    tpage.on("pageerror", lambda e: terrors.append(str(e)))
+    prod_calls = {"n": 0}
+    def handle_transient_prods(route):
+        prod_calls["n"] += 1
+        data = json.loads(json.dumps(prods_data))
+        if prod_calls["n"] == 1:
+            data[0]["cat"] = "nonexistent-transition-cat"
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+    tpage.route("**/data/products.json*", handle_transient_prods)
+    tpage.goto(f"{BASE}/index.html", wait_until="networkidle")
+    tpage.wait_for_selector(".product", timeout=5000)
+    check("Transient JSON inconsistency recovered automatically via bounded retry",
+          prod_calls["n"] >= 2 and "49" in tpage.locator("#resultCount").inner_text() and len(terrors) == 0)
+    tctx.close()
     browser.close()
 
 httpd.shutdown()

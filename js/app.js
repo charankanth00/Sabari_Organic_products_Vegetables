@@ -13,6 +13,8 @@
   };
 
   let lang = store.get("skn-lang", "en") === "te" ? "te" : "en";
+  let appState = "loading"; // "loading" | "ready" | "error"
+  let isInitInFlight = false;
   let cat = "all";
   let cart = [];
   let cartNotices = []; // { key, vars }
@@ -130,6 +132,7 @@
   }
 
   function renderGrid() {
+    if (appState !== "ready") return;
     if (!P.length) {
       $("#catalog").innerHTML = `<div class="empty"><p>${esc(t("emptyCatalog"))}</p><a class="btn primary" data-wa="hello" target="_blank" rel="noopener">${esc(t("chat"))}</a></div>`;
       $("#noResult").hidden = true;
@@ -190,6 +193,7 @@
   }
 
   function renderCategories() {
+    if (appState !== "ready") return;
     const counts = P.reduce((a, p) => ((a[p.cat] = (a[p.cat] || 0) + 1), a), {});
     const allThumb = P[0]?.img || CATS[0]?.thumb || "";
     $("#catShowcase").innerHTML = [
@@ -204,6 +208,7 @@
 
   /* ---------- product details ---------- */
   function openDetail(id) {
+    if (appState !== "ready" || !Object.hasOwn(byId, id)) return;
     const p = byId[id], d = $("#detail");
     const block = (k, v) => v ? `<h4>${t(k)}</h4><p>${esc(L(v))}</p>` : "";
     d.dataset.id = id;
@@ -242,6 +247,7 @@
   }
 
   function renderCart() {
+    if (appState !== "ready") return;
     const x = totals();
     renderCartNotices();
 
@@ -478,6 +484,7 @@
 
   /* ---------- static content ---------- */
   function renderShop() {
+    if (appState !== "ready" || !S || !S.fssai) return;
     const f = S.fssai, done = !!f.registrationNo;
     $("#fssaiCard").innerHTML = `<span class="badge">${done ? t("fssaiDone") : t("fssaiPending")}</span>
       <h3 style="margin-top:12px">${t("fssaiTitle")}</h3>
@@ -503,12 +510,17 @@
     $("#faqList").innerHTML = FAQ.map(q => `<details><summary>${esc(L(q.q))}</summary><p>${esc(L(q.a)).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "")}</p></details>`).join("");
   }
 
-  function renderAll() {
+  function applyShellTranslations() {
     document.documentElement.lang = lang;
     $$("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
     $("#langBtn").textContent = lang === "en" ? "తెలుగు" : "English";
     $("#search").placeholder = t("search");
     $("#search").setAttribute("aria-label", t("search"));
+  }
+
+  function renderAll() {
+    applyShellTranslations();
+    if (appState !== "ready") return;
     $(".sent")?.remove();
     $("#formError").hidden = true;
     renderShop();
@@ -533,13 +545,19 @@
       menu.focus();
     }
   });
-  const openCart = () => { $("#detail").close(); $("#toast").hidden = true; renderCart(); $("#cart").showModal(); };
+  const openCart = () => {
+    if (appState !== "ready") return;
+    $("#detail").close(); $("#toast").hidden = true; renderCart(); $("#cart").showModal();
+  };
 
   document.addEventListener("click", e => {
     if (e.target.matches("dialog")) { e.target.close(); return; } // backdrop
     const b = e.target.closest("button, a");
     if (!b) return;
     const d = b.dataset;
+    if (b.id === "langBtn") { lang = lang === "en" ? "te" : "en"; store.set("skn-lang", lang); renderAll(); return; }
+    if ("close" in d) { b.closest("dialog")?.close(); return; }
+    if (appState !== "ready") return;
     if (d.open) openDetail(d.open);
     else if (d.sizeBtn) {
       const id = d.sizeBtn;
@@ -584,10 +602,10 @@
     else if ("close" in d) b.closest("dialog").close();
     else if (b.id === "cartBtn" || b.id === "miniCart" || b.id === "toastBtn") openCart();
     else if (b.id === "emptyBrowse") { $("#cart").close(); $("#products").scrollIntoView(); }
-    else if (b.id === "langBtn") { lang = lang === "en" ? "te" : "en"; store.set("skn-lang", lang); renderAll(); }
   });
 
   document.addEventListener("change", e => {
+    if (appState !== "ready") return;
     const d = e.target.dataset;
     const id = d.size || d.variant;
     if (id) {
@@ -604,6 +622,7 @@
   });
 
   document.addEventListener("input", e => {
+    if (appState !== "ready") return;
     const id = e.target.dataset.custom;
     if (!id) return;
     const p = byId[id];
@@ -620,13 +639,14 @@
     }
   });
 
-  $("#search").addEventListener("input", renderGrid);
+  $("#search").addEventListener("input", () => { if (appState === "ready") renderGrid(); });
   function updatePreview() {
-    if ($("#draftPreview").open) $("#draftText").textContent = orderMessage($("#orderForm").elements, false);
+    if (appState === "ready" && $("#draftPreview").open) $("#draftText").textContent = orderMessage($("#orderForm").elements, false);
   }
   $("#draftPreview").addEventListener("toggle", updatePreview);
   $("#orderForm").addEventListener("input", updatePreview);
   $("#resetCatalog").onclick = () => {
+    if (appState !== "ready") return;
     cat = "all";
     $("#search").value = "";
     renderCategories();
@@ -717,27 +737,52 @@
     renderCartNotices();
   });
 
-  async function initStorefront() {
+  async function initStorefront({ maxAttempts = 3 } = {}) {
+    if (isInitInFlight) return;
+    isInitInFlight = true;
+    appState = "loading";
     $("#loadError").hidden = true;
+    $("#loadingState").hidden = false;
+    $("#retryLoad").disabled = true;
+    applyShellTranslations();
+
     try {
-      const data = await window.SKNData.loadAll({ revalidate: true });
-      S = data.shop;
-      CATS = data.categories;
-      P = data.products;
-      FAQ = data.faq;
-      byId = Object.fromEntries(P.map(p => [p.id, p]));
-      syncCartWithCatalog();
-      renderAll();
+      let lastErr = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const data = await window.SKNData.loadAll({ revalidate: true, bustCache: attempt > 1 });
+          S = data.shop;
+          CATS = data.categories;
+          P = data.products;
+          FAQ = data.faq;
+          byId = Object.fromEntries(P.map(p => [p.id, p]));
+          appState = "ready";
+          $("#loadingState").hidden = true;
+          $("#loadError").hidden = true;
+          syncCartWithCatalog();
+          renderAll();
+          return;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < maxAttempts) {
+            await new Promise(r => setTimeout(r, 350 * attempt));
+          }
+        }
+      }
+      throw lastErr || new Error("Catalog load failed");
     } catch {
+      appState = "error";
+      $("#loadingState").hidden = true;
       $("#loadError").hidden = false;
       $("#catalog").innerHTML = "";
       $("#resultCount").textContent = "";
-      document.documentElement.lang = lang;
-      $$("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
-      $("#langBtn").textContent = lang === "en" ? "తెలుగు" : "English";
+      applyShellTranslations();
+    } finally {
+      isInitInFlight = false;
+      $("#retryLoad").disabled = false;
     }
   }
 
-  $("#retryLoad").addEventListener("click", initStorefront);
+  $("#retryLoad").addEventListener("click", () => initStorefront({ maxAttempts: 2 }));
   initStorefront();
 })();
