@@ -7,6 +7,7 @@
   const toJson = o => JSON.stringify(o, null, 2) + "\n";
 
   const GH_KEY = "skn-gh-admin";
+  const GH_TOKEN_KEY = "skn-gh-token";
   const DRAFT_KEY = "skn-admin-draft-v1";
   const MAX_IMG_BYTES = 15 * 1024 * 1024;
   const ALLOWED_IMG_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -18,22 +19,40 @@
   let publishedCommitSha = "";
   let isPublishing = false;
   let isSavingProduct = false;
+  let initialized = false;
   let draftTimer = null;
 
   const loadGh = () => {
+    let base = { repo: "charankanth00/Sabari_Organic_products_Vegetables", branch: "main", prefix: "" };
     try {
-      return JSON.parse(localStorage.getItem(GH_KEY)) || {
-        repo: "charankanth00/Sabari_Organic_products_Vegetables",
-        branch: "main",
-        prefix: "",
-        token: ""
-      };
-    } catch {
-      return { repo: "charankanth00/Sabari_Organic_products_Vegetables", branch: "main", prefix: "", token: "" };
-    }
+      const raw = JSON.parse(localStorage.getItem(GH_KEY));
+      if (raw && typeof raw === "object") {
+        base = {
+          repo: raw.repo || base.repo,
+          branch: raw.branch || base.branch,
+          prefix: raw.prefix ?? ""
+        };
+        if ("token" in raw) {
+          localStorage.setItem(GH_KEY, JSON.stringify(base));
+        }
+      }
+    } catch { /* ignore */ }
+    let token = "";
+    try { token = sessionStorage.getItem(GH_TOKEN_KEY) || ""; } catch { /* ignore */ }
+    return { ...base, token };
   };
   const saveGh = cfg => {
-    try { localStorage.setItem(GH_KEY, JSON.stringify(cfg)); } catch { /* private mode */ }
+    try {
+      localStorage.setItem(GH_KEY, JSON.stringify({
+        repo: cfg.repo,
+        branch: cfg.branch,
+        prefix: cfg.prefix
+      }));
+    } catch { /* private mode */ }
+    try {
+      if (cfg.token) sessionStorage.setItem(GH_TOKEN_KEY, cfg.token);
+      else sessionStorage.removeItem(GH_TOKEN_KEY);
+    } catch { /* private mode */ }
   };
 
   function showStatus(msg, level = "ok") {
@@ -602,10 +621,17 @@
   });
 
   $("#btnClearGh").addEventListener("click", () => {
-    try { localStorage.removeItem(GH_KEY); } catch { /* ignore */ }
+    try { sessionStorage.removeItem(GH_TOKEN_KEY); } catch { /* ignore */ }
+    try {
+      const raw = JSON.parse(localStorage.getItem(GH_KEY) || "null");
+      if (raw && "token" in raw) {
+        delete raw.token;
+        localStorage.setItem(GH_KEY, JSON.stringify(raw));
+      }
+    } catch { /* ignore */ }
     gf.token.value = "";
     baseCommitSha = "";
-    showStatus("Cleared saved GitHub token from this browser.");
+    showStatus("Cleared saved GitHub token from this session.");
   });
 
   async function ghApi(cfg, path, method = "GET", body = null) {
@@ -840,6 +866,8 @@
 
   /* ---------- Init ---------- */
   async function initAdmin() {
+    if (initialized) return;
+    initialized = true;
     loadGhForm();
     const cfg = loadGh();
     try {
@@ -918,5 +946,29 @@
     }
   }
 
-  initAdmin();
+  function clearSensitiveState() {
+    clearTimeout(draftTimer);
+    try { sessionStorage.removeItem(GH_TOKEN_KEY); } catch { /* ignore */ }
+    try {
+      const raw = JSON.parse(localStorage.getItem(GH_KEY) || "null");
+      if (raw && "token" in raw) {
+        delete raw.token;
+        localStorage.setItem(GH_KEY, JSON.stringify(raw));
+      }
+    } catch { /* ignore */ }
+    if (gf?.token) gf.token.value = "";
+    published = { shop: {}, cats: [], products: [], faq: [] };
+    state = { shop: {}, cats: [], products: [], faq: [], pendingImages: {} };
+    editingIndex = -1;
+    baseCommitSha = "";
+    publishedCommitSha = "";
+    initialized = false;
+    if ($("#prodRows")) $("#prodRows").innerHTML = "";
+    if ($("#catRows")) $("#catRows").innerHTML = "";
+    if ($("#faqRows")) $("#faqRows").innerHTML = "";
+    if ($("#statusBar")) $("#statusBar").hidden = true;
+  }
+
+  window.SKNAdminInit = initAdmin;
+  window.SKNAdminClearSensitive = clearSensitiveState;
 })();

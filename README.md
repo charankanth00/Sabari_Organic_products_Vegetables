@@ -23,6 +23,8 @@ A 100% static, bilingual (**English & Telugu**) storefront for **Sabari's Karthi
 | `js/i18n.js` | English and Telugu UI translations |
 | `js/app.js` | Storefront logic, cart sync/validation, pricing, and WhatsApp order builder |
 | `js/admin.js` | Admin editor, draft recovery, image resizer, and atomic GitHub Git Data API publisher |
+| `js/admin-auth.js` | Client-side PBKDF2-SHA-256 password lock, 30-min inactivity timeout, and session state |
+| `tools/hash-password.html` | Local browser utility to generate a salted PBKDF2-SHA-256 hash for `js/admin-auth.js` |
 | `images/products/` | Product photos (`4:3`, `640×480` JPG) |
 | `.nojekyll` | Tells GitHub Pages to serve files directly without Jekyll |
 
@@ -41,10 +43,12 @@ A 100% static, bilingual (**English & Telugu**) storefront for **Sabari's Karthi
 
 ## Using the Admin Page (`admin.html`)
 
-1. Open `admin.html` in your browser.
+> **Security Note:** `admin.html` uses a lightweight client-side password lock (`js/admin-auth.js`) with salted PBKDF2-SHA-256 hashing and a 30-minute inactivity timeout. Because this is a 100% static GitHub Pages site, this is a **bypassable client-side privacy lock** (anyone inspecting the static source or browser DevTools can bypass it), **not** real server-side authentication or authorization. To set your own password, open `tools/hash-password.html` locally in your browser, generate a hash snippet, and paste it into `js/admin-auth.js`.
+
+1. Open `admin.html` in your browser and enter the admin password.
 2. Go to **GitHub Publish Setup**:
    - Enter your GitHub repository (`owner/repo`), branch (`main`), and folder prefix (`web-app/` if `web-app` is a subfolder, or leave blank if `index.html` is at repo root).
-   - Paste a Fine-Grained GitHub Personal Access Token with **Contents: Read and write** permission for this repository (saved only in your browser's `localStorage`).
+   - Paste a Fine-Grained GitHub Personal Access Token with **Contents: Read and write** permission for this repository (stored only in your browser's `sessionStorage` and cleared on logout or 30-minute inactivity expiry).
 3. Edit prices inline, add/edit/delete products, upload photos, or update FAQ & Shop/FSSAI details. Edits autosave locally as drafts until published or discarded.
 4. Click **Publish Live to GitHub** — all changed JSON files and photos are committed in a **single atomic Git commit**, and the status bar tracks commit success and GitHub Pages deployment.
    - *Manual fallback:* Click **Export All Data** to download `products.json`, `categories.json`, `faq.json`, `shop.json`, and any pending product images.

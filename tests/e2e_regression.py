@@ -1,7 +1,9 @@
 import base64
+import hashlib
 import http.server
 import json
 import os
+import re
 import socketserver
 import struct
 import threading
@@ -49,6 +51,18 @@ def check(name, cond, detail=""):
 
 def b64_json(obj):
     return base64.b64encode((json.dumps(obj, indent=2) + "\n").encode("utf-8")).decode("ascii")
+
+
+TEST_PASS = "isolated-test-pass"
+TEST_SALT = "00112233445566778899aabbccddeeff"
+TEST_HASH = hashlib.pbkdf2_hmac("sha256", TEST_PASS.encode("utf-8"), bytes.fromhex(TEST_SALT), 100000).hex()
+TEST_LOCK_JS = f'window.SKN_ADMIN_LOCK = {json.dumps({"salt": TEST_SALT, "iterations": 100000, "hash": TEST_HASH})};'
+ADMIN_AUTH_SRC = (ROOT / "js/admin-auth.js").read_text(encoding="utf-8")
+TEST_ADMIN_AUTH_JS = re.sub(r"window\.SKN_ADMIN_LOCK\s*=\s*\{[\s\S]*?\};", TEST_LOCK_JS, ADMIN_AUTH_SRC, count=1)
+
+
+def route_isolated_admin_auth(context):
+    context.route("**/js/admin-auth.js*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=TEST_ADMIN_AUTH_JS))
 
 
 with sync_playwright() as p:
@@ -211,9 +225,19 @@ with sync_playwright() as p:
             route.fulfill(status=404, content_type="application/json", body=json.dumps({"message": "Not found"}))
 
     apage.route("https://api.github.com/**", handle_gh)
-    apage.add_init_script("localStorage.setItem('skn-gh-admin', JSON.stringify({ repo: 'test/repo', branch: 'main', prefix: '', token: 'ghp_test123' }));")
+    route_isolated_admin_auth(actx)
+    apage.add_init_script("localStorage.setItem('skn-gh-admin', JSON.stringify({ repo: 'test/repo', branch: 'main', prefix: '' }));")
 
     apage.goto(f"{BASE}/admin.html", wait_until="networkidle")
+    apage.fill("#admPassword", TEST_PASS)
+    apage.click("#btnUnlock")
+    apage.wait_for_selector("#admApp:not([hidden])", timeout=5000)
+    apage.wait_for_function("document.querySelectorAll('#prodRows tr').length > 0", timeout=5000)
+    apage.click('[data-tab="github"]')
+    apage.fill('#ghForm [name="token"]', "ghp_test123")
+    apage.click("#btnTestGh")
+    apage.wait_for_function("document.querySelector('#statusBar')?.textContent?.includes('Connected to')", timeout=5000)
+    apage.click('[data-tab="products"]')
     check("Admin loads data from GitHub revision (155, not stale deployed 100)", apage.locator('[data-price-idx="0"]').input_value() == "155")
 
     # Single price update -> modifies ONLY data/products.json in 1 commit
@@ -278,7 +302,12 @@ with sync_playwright() as p:
     lerrors = []
     lpage.on("pageerror", lambda e: lerrors.append(str(e)))
     lpage.route("https://api.github.com/**", handle_gh)
+    route_isolated_admin_auth(lctx)
     lpage.goto(f"{BASE}/admin.html", wait_until="networkidle")
+    lpage.fill("#admPassword", TEST_PASS)
+    lpage.click("#btnUnlock")
+    lpage.wait_for_selector("#admApp:not([hidden])", timeout=5000)
+    lpage.wait_for_function("document.querySelectorAll('#prodRows tr').length > 0", timeout=5000)
     check("Admin without token loads deployed data (100)", lpage.locator('[data-price-idx="0"]').input_value() == "100")
 
     # Edit a price locally, then enter GitHub credentials and try to publish
@@ -289,6 +318,8 @@ with sync_playwright() as p:
     lpage.fill('#ghForm [name="branch"]', "main")
     lpage.fill('#ghForm [name="token"]', "ghp_test123")
     lpage.click('#ghForm button[type="submit"]')
+    check("GitHub token is NOT persisted in localStorage",
+          "token" not in (lpage.evaluate("localStorage.getItem('skn-gh-admin')") or "") and lpage.evaluate("sessionStorage.getItem('skn-gh-token')") == "ghp_test123")
     lpage.click("#btnPublish")
     lpage.wait_for_timeout(400)
     check("Late-configured admin with stale deployed data is blocked from overwriting newer repo",
@@ -353,6 +384,83 @@ with sync_playwright() as p:
     check("Transient JSON inconsistency recovered automatically via bounded retry",
           prod_calls["n"] >= 2 and "49" in tpage.locator("#resultCount").inner_text() and len(terrors) == 0)
     tctx.close()
+
+    # ==========================================================
+    # 5. ADMIN PASSWORD LOCK, COOLDOWN, SESSION, EXPIRY & LOGOUT
+    # ==========================================================
+    actx5 = browser.new_context(viewport={"width": 1280, "height": 800})
+    route_isolated_admin_auth(actx5)
+    apage5 = actx5.new_page()
+    aerrors5 = []
+    pre_login_fetches = []
+    apage5.on("pageerror", lambda e: aerrors5.append(str(e)))
+    apage5.on("request", lambda r: pre_login_fetches.append(r.url) if ("/data/" in r.url or "api.github.com" in r.url) else None)
+
+    apage5.goto(f"{BASE}/admin.html", wait_until="networkidle")
+    check("Dashboard hidden before login", apage5.locator("#admApp").is_hidden() and not apage5.locator("#admLock").is_hidden())
+    check("Admin does not fetch data or GitHub before login", len(pre_login_fetches) == 0, str(pre_login_fetches))
+
+    # Show/hide password toggle
+    apage5.click("#btnTogglePass")
+    check("Show password toggle reveals text", apage5.get_attribute("#admPassword", "type") == "text")
+    apage5.click("#btnTogglePass")
+    check("Hide password toggle masks text", apage5.get_attribute("#admPassword", "type") == "password")
+
+    # Incorrect passwords + temporary cooldown after 10th attempt (MAX_FREE_ATTEMPTS = 10)
+    for attempt in range(10):
+        apage5.fill("#admPassword", f"wrong-pass-{attempt}")
+        apage5.click("#btnUnlock")
+        apage5.wait_for_function(f"JSON.parse(sessionStorage.getItem('skn-admin-attempts') || '{{}}').count === {attempt + 1}", timeout=3000)
+    apage5.wait_for_timeout(150)
+    att_raw = apage5.evaluate("sessionStorage.getItem('skn-admin-attempts')")
+    check("Repeated incorrect attempts trigger temporary cooldown",
+          apage5.locator("#btnUnlock").is_disabled() and "wait" in apage5.locator("#authError").inner_text().lower(),
+          f"disabled={apage5.locator('#btnUnlock').is_disabled()}, err={apage5.locator('#authError').inner_text()!r}, att={att_raw}")
+
+    # Clear cooldown in sessionStorage for test speed and login with correct password
+    apage5.evaluate("sessionStorage.removeItem('skn-admin-attempts')")
+    apage5.reload(wait_until="networkidle")
+    apage5.fill("#admPassword", TEST_PASS)
+    apage5.click("#btnUnlock")
+    apage5.wait_for_selector("#admApp:not([hidden])", timeout=5000)
+    apage5.wait_for_function("document.querySelectorAll('#prodRows tr').length > 0", timeout=5000)
+    check("Correct password unlocks dashboard and initializes 49 products",
+          not apage5.locator("#admApp").is_hidden() and apage5.locator("#prodCount").inner_text() == "49")
+
+    # Store a session GitHub token to verify expiry & logout clear it
+    apage5.evaluate("sessionStorage.setItem('skn-gh-token', 'ghp_sensitive_session')")
+
+    # Refresh preserves unlocked session
+    apage5.reload(wait_until="networkidle")
+    apage5.wait_for_selector("#admApp:not([hidden])", timeout=5000)
+    check("Refresh preserves unlocked session in sessionStorage", not apage5.locator("#admApp").is_hidden())
+
+    # 30-minute inactivity timeout locks dashboard and clears sensitive state & token
+    apage5.evaluate("""() => {
+      const s = JSON.parse(sessionStorage.getItem('skn-admin-session'));
+      s.lastActivity = Date.now() - (31 * 60 * 1000);
+      sessionStorage.setItem('skn-admin-session', JSON.stringify(s));
+    }""")
+    apage5.reload(wait_until="networkidle")
+    check("30-minute inactivity timeout locks dashboard and clears GitHub token",
+          apage5.locator("#admApp").is_hidden()
+          and "expired" in apage5.locator("#authError").inner_text().lower()
+          and apage5.evaluate("sessionStorage.getItem('skn-gh-token') === null")
+          and apage5.locator("#prodRows tr").count() == 0)
+
+    # Re-login, set token, and test Logout button
+    apage5.fill("#admPassword", TEST_PASS)
+    apage5.click("#btnUnlock")
+    apage5.wait_for_selector("#admApp:not([hidden])", timeout=5000)
+    apage5.evaluate("sessionStorage.setItem('skn-gh-token', 'ghp_sensitive_session')")
+    apage5.click("#btnLogout")
+    check("Logout locks dashboard, clears sessionStorage and GitHub token",
+          apage5.locator("#admApp").is_hidden()
+          and apage5.evaluate("sessionStorage.getItem('skn-admin-session') === null")
+          and apage5.evaluate("sessionStorage.getItem('skn-gh-token') === null")
+          and apage5.locator("#prodRows tr").count() == 0)
+    check("Zero JS page errors in admin lock tests", len(aerrors5) == 0, str(aerrors5))
+    actx5.close()
     browser.close()
 
 httpd.shutdown()

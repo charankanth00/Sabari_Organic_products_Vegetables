@@ -12,6 +12,29 @@
   <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
+  <section class="adm-lock" id="admLock">
+    <div class="lock-card">
+      <div class="adm-brand" style="justify-content:center;margin-bottom:14px">
+        <img src="images/logo.png" alt="Sabari's Karthikeyan Naturals" height="48">
+        <span class="adm-badge">Admin</span>
+      </div>
+      <h1>Admin Access</h1>
+      <p class="hint">Enter the shop admin password to open the dashboard.</p>
+      <form id="lockForm" class="stack" novalidate>
+        <label>Password
+          <div class="pw-row">
+            <input id="admPassword" type="password" autocomplete="current-password" required>
+            <button type="button" class="btn outline sm" id="btnTogglePass" aria-pressed="false">Show</button>
+          </div>
+        </label>
+        <p id="authError" class="adm-status is-err" role="alert" hidden style="margin:0"></p>
+        <button type="submit" class="btn primary" id="btnUnlock">Unlock Admin</button>
+      </form>
+      <p class="lock-note">Note: This is a bypassable client-side privacy lock for a static GitHub Pages site, not server-side authentication. Auto-locks after 30 minutes of inactivity.</p>
+    </div>
+  </section>
+
+  <div id="admApp" hidden>
   <header class="adm-top">
     <div class="adm-brand">
       <img src="images/logo.png" alt="Sabari's Karthikeyan Naturals" height="44">
@@ -23,6 +46,7 @@
       <button type="button" class="btn danger-outline" id="btnDiscard" hidden>Discard Changes</button>
       <button type="button" class="btn outline" id="btnDownloadAll">Export All Data</button>
       <button type="button" class="btn primary" id="btnPublish">Publish Live to GitHub</button>
+      <button type="button" class="btn outline" id="btnLogout">Logout</button>
     </div>
   </header>
 
@@ -109,7 +133,7 @@
     <section class="adm-panel" id="panel-github" hidden>
       <div class="card-block">
         <h2>Publish Directly to GitHub Pages</h2>
-        <p class="hint">Because this website is 100% static on GitHub Pages, changes are saved by committing updated <code>data/*.json</code> files and uploaded photos in a single atomic commit to your GitHub repository. Your token is stored <b>only in this browser</b> (<code>localStorage</code>) and never uploaded.</p>
+        <p class="hint">Because this website is 100% static on GitHub Pages, changes are saved by committing updated <code>data/*.json</code> files and uploaded photos in a single atomic commit to your GitHub repository. Your token is stored <b>only for this browser session</b> (<code>sessionStorage</code>) and is cleared automatically on logout or inactivity expiry.</p>
         <form id="ghForm" class="grid-2">
           <label>GitHub Repository (<code>owner/repo</code>)<input name="repo" placeholder="e.g. sabari8321/organic-products" required></label>
           <label>Branch<input name="branch" placeholder="main" value="main" required></label>
@@ -193,7 +217,10 @@
     </form>
   </dialog>
 
+  </div>
+
   <script src="js/data-loader.js"></script>
   <script src="js/admin.js"></script>
+  <script src="js/admin-auth.js"></script>
 </body>
 </html>

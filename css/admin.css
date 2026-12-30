@@ -118,3 +118,16 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font
   .grid-2 { grid-template-columns: 1fr; }
   .photo-box { flex-direction: column; align-items: flex-start; }
 }
+
+.adm-lock {
+  min-height: 100vh; display: grid; place-items: center; padding: 20px;
+}
+.lock-card {
+  width: min(420px, 100%); background: #fff; border: 1px solid var(--line);
+  border-radius: 14px; padding: 26px 24px; box-shadow: 0 10px 28px rgba(35, 53, 75, .08);
+}
+.lock-card h1 { font-family: "Fraunces", Georgia, serif; color: var(--green); margin: 0 0 6px; font-size: 1.45rem; text-align: center; }
+.lock-card .hint { text-align: center; margin-bottom: 16px; }
+.pw-row { display: flex; gap: 8px; align-items: stretch; }
+.pw-row input { flex: 1; min-width: 0; }
+.lock-note { margin: 14px 0 0; font-size: .78rem; color: var(--muted); line-height: 1.45; text-align: center; }

@@ -1,0 +1,2 @@
+# Exclude local-only utilities from Git and GitHub Pages deployment
+tools/
