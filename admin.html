@@ -19,7 +19,6 @@
         <span class="adm-badge">Admin</span>
       </div>
       <h1>Admin Access</h1>
-      <p class="hint">Enter the shop admin password to open the dashboard.</p>
       <form id="lockForm" class="stack" novalidate>
         <label>Password
           <div class="pw-row">
@@ -30,7 +29,7 @@
         <p id="authError" class="adm-status is-err" role="alert" hidden style="margin:0"></p>
         <button type="submit" class="btn primary" id="btnUnlock">Unlock Admin</button>
       </form>
-      <p class="lock-note">Note: This is a bypassable client-side privacy lock for a static GitHub Pages site, not server-side authentication. Auto-locks after 30 minutes of inactivity.</p>
+      <p class="lock-note">The dashboard locks after 30 minutes of inactivity.</p>
     </div>
   </section>
 
@@ -69,7 +68,7 @@
         </div>
         <button type="button" class="btn primary" id="btnAddProduct">+ Add New Product</button>
       </div>
-      <p class="hint">Tip: You can edit prices directly in the table below. Click <b>Edit</b> to change names, descriptions, pack sizes, or upload a photo.</p>
+      <p class="hint">Change prices directly in the table. Choose <b>Edit</b> to update product details or photos.</p>
       <div class="table-wrap">
         <table class="adm-table">
           <thead>
@@ -108,7 +107,7 @@
     <!-- SHOP & FSSAI TAB -->
     <section class="adm-panel" id="panel-shop" hidden>
       <form id="shopForm" class="card-block grid-2">
-        <h2 class="span-2">Shop &amp; Contact Details (<code>data/shop.json</code>)</h2>
+        <h2 class="span-2">Shop &amp; Contact Details</h2>
         <label>Shop Name<input name="name" required></label>
         <label>Owner Name<input name="owner" required></label>
         <label>WhatsApp Number (digits with 91)<input name="whatsapp" required></label>
@@ -132,12 +131,12 @@
     <!-- GITHUB SETUP TAB -->
     <section class="adm-panel" id="panel-github" hidden>
       <div class="card-block">
-        <h2>Publish Directly to GitHub Pages</h2>
-        <p class="hint">Because this website is 100% static on GitHub Pages, changes are saved by committing updated <code>data/*.json</code> files and uploaded photos in a single atomic commit to your GitHub repository. Your token is stored <b>only for this browser session</b> (<code>sessionStorage</code>) and is cleared automatically on logout or inactivity expiry.</p>
+        <h2>Publishing settings</h2>
+        <p class="hint">Enter your GitHub token to publish shop updates. The dashboard clears it when you log out or your session expires.</p>
         <form id="ghForm" class="grid-2">
           <label>GitHub Repository (<code>owner/repo</code>)<input name="repo" placeholder="e.g. sabari8321/organic-products" required></label>
           <label>Branch<input name="branch" placeholder="main" value="main" required></label>
-          <label>Site Folder Prefix (leave blank when repo root is <code>web-app</code>)<input name="prefix" placeholder="(blank for repo root)"></label>
+          <label>Website folder (leave blank if the site is at the top of the repository)<input name="prefix"></label>
           <label>Fine-Grained Personal Access Token (<code>Contents: Read &amp; Write</code>)<input name="token" type="password" placeholder="github_pat_..." autocomplete="off"></label>
           <div class="span-2 row-gap">
             <button type="submit" class="btn primary">Save GitHub Settings</button>
@@ -146,7 +145,7 @@
           </div>
         </form>
         <details class="setup-help">
-          <summary>How to create a GitHub Token (one-time setup, 1 minute)</summary>
+          <summary>How to create a GitHub token</summary>
           <ol>
             <li>Open GitHub &rarr; <b>Settings</b> &rarr; <b>Developer settings</b> &rarr; <b>Personal access tokens</b> &rarr; <b>Fine-grained tokens</b>.</li>
             <li>Click <b>Generate new token</b>, choose <b>Only select repositories</b>, and pick your shop repository.</li>
@@ -157,8 +156,7 @@
       </div>
 
       <div class="card-block">
-        <h2>Manual Fallback (Without GitHub Token)</h2>
-        <p class="hint">Download the generated JSON data files (and any newly uploaded product photos) to replace them manually in your repository.</p>
+        <h2>Download individual data files</h2>
         <div class="row-gap">
           <button type="button" class="btn outline" id="btnDlProducts">products.json</button>
           <button type="button" class="btn outline" id="btnDlCats">categories.json</button>
@@ -203,8 +201,8 @@
         <div class="span-2 photo-box">
           <img id="dlgPhotoPreview" src="" alt="" width="120" height="90">
           <div>
-            <label>Image file name (in <code>images/products/</code> without <code>.jpg</code>)<input name="img" required></label>
-            <label class="upload-lbl">Or upload a new photo (auto-resized to 640&times;480 JPG on GitHub publish):
+            <label>Photo file name (without .jpg)<input name="img" required></label>
+            <label class="upload-lbl">Or upload a new photo
               <input type="file" id="dlgPhotoFile" accept="image/*">
             </label>
           </div>
