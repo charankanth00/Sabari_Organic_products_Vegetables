@@ -324,9 +324,14 @@ html[lang="te"] .farm-story h1 { line-height: 1.28; letter-spacing: 0; font-size
 .qr-panel h3 { color: inherit; }
 .qr-panel a { color: inherit; font-weight: 800; }
 .footer-base { max-width: 1140px; margin: 36px auto 0; padding-top: 18px; border-top: 1px solid #577264; display: flex; justify-content: space-between; gap: 16px; }
+@media (max-width: 700px), (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+  .farm-cover { display: block; min-height: 0; padding: 0; }
+  .farm-cover::before { content: none; }
+  .farm-frames { position: relative; z-index: auto; height: auto; aspect-ratio: 16 / 9; }
+  .farm-frames img, .farm-frames img.current { transform: none; }
+  .farm-story { max-width: none; padding: 20px 18px 24px; }
+}
 @media (max-width: 700px) {
-  .farm-cover { min-height: 530px; padding: 90px 18px 22px; }
-  .farm-cover::before { background: linear-gradient(0deg,#142b1bf2 0%,#142b1bd4 46%,#142b1b37 100%); }
   .footer-inner { grid-template-columns: 1fr; }
   .qr-panel { max-width: 340px; width: 100%; justify-self: center; }
 }
