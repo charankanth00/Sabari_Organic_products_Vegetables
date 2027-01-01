@@ -479,6 +479,7 @@
     farmScene = next;
     if (frame.dataset.photo && !frame.hasAttribute("src")) {
       const path = `images/farm/${frame.dataset.photo}`;
+      frame.parentElement.querySelector("source").srcset = path + "-portrait.webp";
       frame.sizes = "100vw";
       frame.srcset = `${path}-720.webp 720w, ${path}-1500.webp 1500w`;
       frame.src = path + "-1500.webp";

@@ -41,12 +41,30 @@
   <main id="home">
     <section class="farm-cover" aria-labelledby="market-title">
       <div class="farm-frames" aria-hidden="true">
-        <img class="current" src="images/farm/fieldwork-1500.webp" srcset="images/farm/fieldwork-720.webp 720w, images/farm/fieldwork-1500.webp 1500w" sizes="100vw" fetchpriority="high" alt="">
-        <img data-photo="crop-rows" alt="">
-        <img data-photo="field-inspection" alt="">
-        <img data-photo="open-fields" alt="">
-        <img data-photo="grain-heads" alt="">
-        <img data-photo="harvest" alt="">
+        <picture>
+          <source media="(max-width: 700px) and (orientation: portrait)" srcset="images/farm/fieldwork-portrait.webp">
+          <img class="current" src="images/farm/fieldwork-1500.webp" srcset="images/farm/fieldwork-720.webp 720w, images/farm/fieldwork-1500.webp 1500w" sizes="100vw" fetchpriority="high" alt="">
+        </picture>
+        <picture>
+          <source media="(max-width: 700px) and (orientation: portrait)">
+          <img data-photo="crop-rows" alt="">
+        </picture>
+        <picture>
+          <source media="(max-width: 700px) and (orientation: portrait)">
+          <img data-photo="field-inspection" alt="">
+        </picture>
+        <picture>
+          <source media="(max-width: 700px) and (orientation: portrait)">
+          <img data-photo="open-fields" alt="">
+        </picture>
+        <picture>
+          <source media="(max-width: 700px) and (orientation: portrait)">
+          <img data-photo="grain-heads" alt="">
+        </picture>
+        <picture>
+          <source media="(max-width: 700px) and (orientation: portrait)">
+          <img data-photo="harvest" alt="">
+        </picture>
       </div>
       <div class="farm-story">
         <p class="location" data-i18n="shopLocation">A. Konduru · Andhra Pradesh</p>
