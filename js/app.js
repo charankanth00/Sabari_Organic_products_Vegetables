@@ -21,6 +21,11 @@
   let pendingOrderId = "";
   let isSubmittingOrder = false;
   const chosen = {}; // product id -> {size, variant, customQty}
+  const addressLabels = {
+    door: "fDoor", address: "fAddress", landmark: "fLandmark", city: "fCity",
+    mandal: "fMandal", district: "fDistrict", state: "fState"
+  };
+  const customerFields = ["name", "phone", ...Object.keys(addressLabels), "pin"];
 
   const t = (k, vars = {}) => (window.I18N[lang][k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? "");
   const L = o => (o ? o[lang] || o.en : "");
@@ -349,7 +354,10 @@
       estLine, "",
       `Name: ${f.name.value.trim()}`,
       `Phone: ${f.phone.value.trim()}`,
-      x.mode === "pickup" ? "" : `Address: ${f.address.value.trim()} - ${f.pin.value.trim()}`,
+      ...(x.mode === "pickup" ? [] : [
+        ...Object.entries(addressLabels).map(([field, label]) => `${window.I18N.en[label]}: ${f[field].value.trim()}`),
+        `PIN code: ${f.pin.value.trim()}`
+      ]),
       f.note.value.trim() ? `Note: ${f.note.value.trim()}` : "", "",
       pricesUnverified ? "Note: Latest catalog could not be verified online; prices are subject to confirmation." : "",
       "Please confirm availability, exact price, quantity and delivery/logistics."
@@ -361,14 +369,20 @@
     const rules = [
       ["name", v => v.length >= 2, "errName"],
       ["phone", v => /^(\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}$/.test(v), "errPhone"],
-      ...(pickup ? [] : [["address", v => v.length >= 8, "errAddress"], ["pin", v => /^[1-9]\d{5}$/.test(v), "errPin"]])
+      ...(pickup ? [] : [
+        ...Object.keys(addressLabels).map(field => [field, v => v.length > 0, "errAddress"]),
+        ["pin", v => /^[1-9]\d{5}$/.test(v), "errPin"]
+      ])
     ];
     let first = null, msg = "";
-    ["name", "phone", "address", "pin"].forEach(n => f[n].removeAttribute("aria-invalid"));
+    customerFields.forEach(n => f[n].removeAttribute("aria-invalid"));
     rules.forEach(([n, ok, err]) => {
       if (ok(f[n].value.trim())) return;
       f[n].setAttribute("aria-invalid", "true");
-      if (!first) { first = f[n]; msg = t(err); }
+      if (!first) {
+        first = f[n];
+        msg = addressLabels[n] ? t(err, { field: t(addressLabels[n]) }) : t(err);
+      }
     });
     $("#formError").hidden = !first;
     $("#formError").textContent = msg;
@@ -413,7 +427,8 @@
 
       const msg = orderMessage(f, true, { pricesUnverified });
       if ($("#remember").checked) {
-        store.set("skn-customer", { remember: true, name: f.name.value, phone: f.phone.value, address: f.address.value, pin: f.pin.value });
+        const details = Object.fromEntries(customerFields.map(field => [field, f[field].value]));
+        store.set("skn-customer", { remember: true, ...details });
         $("#forget").hidden = false;
       }
       window.open(wa(msg), "_blank", "noopener");
@@ -656,7 +671,6 @@
   $("#orderForm").addEventListener("submit", placeOrder);
 
   const saved = store.get("skn-customer", null);
-  const customerFields = ["name", "phone", "address", "pin"];
   function forgetCustomer() {
     try { localStorage.removeItem("skn-customer"); } catch { /* storage unavailable */ }
     $("#forget").hidden = true;

@@ -10,6 +10,7 @@ import threading
 import time
 import zlib
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,12 +147,48 @@ with sync_playwright() as p:
     check("Offline revalidation fails gracefully, warns customer, and marks WhatsApp prices subject to confirmation",
           len(wa_urls) == 2 and "Could not verify latest prices" in page.locator("#cartNotice").inner_text() and "subject%20to%20confirmation" in wa_urls[1])
     stale_price_mode["fail_network"] = False
-    stale_price_mode["active"] = False
 
     # Mobile overflow check
     page.set_viewport_size({"width": 375, "height": 812})
     page.click('#cart [data-close]')
     check("Mobile no horizontal overflow", page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+    first_card.locator("[data-size]").select_option("custom")
+    first_card.locator("[data-custom]").fill("2kg-per-bag-" * 8)
+    first_card.locator("[data-add]").click()
+    for lang in ("en", "te"):
+        if lang == "te":
+            page.click("#langBtn")
+        page.click("#miniCart")
+        for width in (320, 375, 430):
+            page.set_viewport_size({"width": width, "height": 812})
+            check(f"Populated cart fits at {width}px in {lang}", page.locator(".drawer-body").evaluate(
+                "body => body.scrollWidth <= body.clientWidth"
+            ))
+        custom_row = page.locator("#cartItems li").last
+        custom_row.locator('[data-step="1"]').click()
+        check(f"Mobile quantity control works in {lang}", custom_row.locator(".qty span").inner_text() == ("2" if lang == "en" else "3"))
+        if lang == "te":
+            custom_row.locator("[data-remove]").click()
+            check("Mobile remove keeps the other item", page.locator("#cartItems li").count() == 1)
+        page.click('#cart [data-close]')
+    page.click("#miniCart")
+    address = {
+        "door": "4-12/B", "address": "Market Street", "landmark": "Library",
+        "city": "Vijayawada", "mandal": "Vijayawada Urban", "district": "NTR",
+        "state": "Andhra Pradesh", "pin": "520001"
+    }
+    for mode in ("home", "cargo"):
+        page.check(f'input[name="delivery"][value="{mode}"]')
+        page.fill('[name="door"]', "")
+        page.click('#orderForm button[type="submit"]')
+        check(f"{mode} requires a door number", page.locator('[name="door"]').get_attribute("aria-invalid") == "true")
+        for field, value in address.items():
+            page.fill(f'#addrFields [name="{field}"]', value)
+        page.evaluate("window.__waUrls = []")
+        page.click('#orderForm button[type="submit"]')
+        page.wait_for_function("window.__waUrls.length === 1")
+        message = parse_qs(urlparse(page.evaluate("window.__waUrls[0]")).query)["text"][0]
+        check(f"{mode} sends complete address", all(value in message for value in address.values()))
     check("Zero JS page errors on storefront", len(errors) == 0, str(errors))
     ctx.close()
 

@@ -226,7 +226,13 @@
             <label><span data-i18n="fName"></span><input name="name" autocomplete="name" required></label>
             <label><span data-i18n="fPhone"></span><input name="phone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" required></label>
             <div id="addrFields">
-              <label><span data-i18n="fAddress"></span><textarea name="address" rows="3" autocomplete="street-address" required></textarea></label>
+              <label><span data-i18n="fDoor"></span><input name="door" autocomplete="address-line1" required></label>
+              <label><span data-i18n="fAddress"></span><input name="address" autocomplete="address-line2" required></label>
+              <label><span data-i18n="fLandmark"></span><input name="landmark" required></label>
+              <label><span data-i18n="fCity"></span><input name="city" autocomplete="address-level2" required></label>
+              <label><span data-i18n="fMandal"></span><input name="mandal" required></label>
+              <label><span data-i18n="fDistrict"></span><input name="district" required></label>
+              <label><span data-i18n="fState"></span><input name="state" autocomplete="address-level1" required></label>
               <label><span data-i18n="fPin"></span><input name="pin" inputmode="numeric" autocomplete="postal-code" maxlength="6" required></label>
             </div>
             <label class="remember"><input type="checkbox" id="remember"><span data-i18n="remember"></span></label>

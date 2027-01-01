@@ -263,6 +263,13 @@ body { background: var(--cream); }
 }
 @media (max-width: 540px) {
   .toolbar { display: grid; }
+  #cartItems li { grid-template-columns: 56px minmax(0, 1fr); row-gap: 6px; overflow-wrap: anywhere; }
+  #cartItems img { width: 56px; height: 56px; }
+  #cartItems .line-end { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; text-align: start; }
+  #cartItems .line-end br { display: none; }
+  #cartItems .remove { padding-block: 6px; }
+  .drawer fieldset { min-inline-size: 0; }
+  .drawer .bill { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow-wrap: anywhere; }
   .card-foot { flex-direction: column; align-items: stretch; }
   .add { width: 100%; }
   .product-body { padding: 10px; }
