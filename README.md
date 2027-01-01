@@ -51,4 +51,3 @@ A 100% static, bilingual (**English & Telugu**) storefront for **Sabari's Karthi
    - Paste a Fine-Grained GitHub Personal Access Token with **Contents: Read and write** permission for this repository (stored only in your browser's `sessionStorage` and cleared on logout or 30-minute inactivity expiry).
 3. Edit prices inline, add/edit/delete products, upload photos, or update FAQ & Shop/FSSAI details. Edits autosave locally as drafts until published or discarded.
 4. Click **Publish Live to GitHub** — all changed JSON files and photos are committed in a **single atomic Git commit**, and the status bar tracks commit success and GitHub Pages deployment.
-   - *Manual fallback:* Click **Export All Data** to download `products.json`, `categories.json`, `faq.json`, `shop.json`, and any pending product images.

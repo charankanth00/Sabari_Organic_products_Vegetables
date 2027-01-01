@@ -109,9 +109,9 @@
     } catch {
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...payload, pendingImages: {} }));
-        showStatus("Draft text changes saved, but pending photos exceeded browser storage quota. Publish or export soon.", "warn");
+        showStatus("Draft text changes saved, but pending photos exceeded browser storage quota. Publish before closing this page to keep your photos.", "warn");
       } catch {
-        showStatus("Could not autosave draft to browser storage (quota/private mode). Export your files to avoid losing changes.", "warn");
+        showStatus("Could not autosave draft to browser storage (quota/private mode). Keep this page open until you publish your changes.", "warn");
       }
     }
   }
@@ -560,38 +560,6 @@
     return errors;
   }
 
-  /* ---------- Manual Export (JSON + Pending Images) ---------- */
-  function downloadBlob(filename, blob) {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-  const downloadJson = (filename, obj) => downloadBlob(filename, new Blob([toJson(obj)], { type: "application/json;charset=utf-8" }));
-
-  $("#btnDlProducts").addEventListener("click", () => downloadJson("products.json", state.products));
-  $("#btnDlCats").addEventListener("click", () => downloadJson("categories.json", state.cats));
-  $("#btnDlFaq").addEventListener("click", () => downloadJson("faq.json", state.faq));
-  $("#btnDlShop").addEventListener("click", () => downloadJson("shop.json", state.shop));
-
-  $("#btnDownloadAll").addEventListener("click", () => {
-    const exports = [
-      () => downloadJson("products.json", state.products),
-      () => downloadJson("categories.json", state.cats),
-      () => downloadJson("faq.json", state.faq),
-      () => downloadJson("shop.json", state.shop),
-      ...Object.entries(state.pendingImages).map(([key, b64]) => () => {
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        downloadBlob(`${key}.jpg`, new Blob([bytes], { type: "image/jpeg" }));
-      })
-    ];
-    exports.forEach((fn, i) => setTimeout(fn, i * 220));
-    showStatus(`Exported 4 JSON files${Object.keys(state.pendingImages).length ? " + pending product images" : ""}.`);
-  });
-
   /* ---------- GitHub Atomic Publishing (Git Data API) ---------- */
   const gf = $("#ghForm").elements;
   function loadGhForm() {
@@ -766,7 +734,7 @@
     const cfg = loadGh();
     if (!cfg.repo || !cfg.token) {
       $$(".adm-tab").find(t => t.dataset.tab === "github").click();
-      showStatus("Please enter your GitHub repository & token in GitHub Publish Setup first (or use Export All Data).", "err");
+      showStatus("Please enter your GitHub repository & token in GitHub Publish Setup first.", "err");
       return;
     }
 
@@ -800,13 +768,13 @@
           toJson(published.products) === toJson(repoData.products) &&
           toJson(published.faq) === toJson(repoData.faq);
         if (!matchesRepo) {
-          throw new Error(`Publish conflict detected: your draft was based on an unverified or older revision (${repoData.commitSha.slice(0, 7)} has newer data). Your local draft is preserved. Export your data or discard & reload before publishing.`);
+          throw new Error(`Publish conflict detected: your draft was based on an unverified or older revision (${repoData.commitSha.slice(0, 7)} has newer data). Your local draft is preserved. Copy any edits you want to keep before discarding the draft and reloading.`);
         }
         baseCommitSha = repoData.commitSha;
       }
 
       if (baseCommitSha !== headCommitSha) {
-        throw new Error(`Publish conflict detected: repository was updated externally (${baseCommitSha.slice(0, 7)} → ${headCommitSha.slice(0, 7)}). Your local draft is preserved. Export your data or reload to merge before publishing.`);
+        throw new Error(`Publish conflict detected: repository was updated externally (${baseCommitSha.slice(0, 7)} → ${headCommitSha.slice(0, 7)}). Your local draft is preserved. Copy any edits you want to keep before discarding the draft and reloading.`);
       }
 
       const headCommit = await ghApi(cfg, `git/commits/${headCommitSha}`);
@@ -935,7 +903,7 @@
       updateDirtyUI();
 
       if (recovered && draftStale) {
-        showStatus("Recovered unpublished draft from an older repository revision. Publishing is blocked until you review/export or discard changes.", "warn");
+        showStatus("Recovered unpublished draft from an older repository revision. Publishing is blocked until you resolve the conflict. Copy any edits you want to keep before discarding the draft and reloading.", "warn");
       } else if (recovered) {
         showStatus("Recovered unpublished local draft changes from your previous session.", "warn");
       } else if (ghError) {

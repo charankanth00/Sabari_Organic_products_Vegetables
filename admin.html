@@ -43,7 +43,6 @@
     <div class="adm-actions">
       <a class="btn outline" href="index.html" target="_blank" rel="noopener">View Shop &nearr;</a>
       <button type="button" class="btn danger-outline" id="btnDiscard" hidden>Discard Changes</button>
-      <button type="button" class="btn outline" id="btnDownloadAll">Export All Data</button>
       <button type="button" class="btn primary" id="btnPublish">Publish Live to GitHub</button>
       <button type="button" class="btn outline" id="btnLogout">Logout</button>
     </div>
@@ -144,25 +143,6 @@
             <button type="button" class="btn danger-outline" id="btnClearGh">Clear Saved Token</button>
           </div>
         </form>
-        <details class="setup-help">
-          <summary>How to create a GitHub token</summary>
-          <ol>
-            <li>Open GitHub &rarr; <b>Settings</b> &rarr; <b>Developer settings</b> &rarr; <b>Personal access tokens</b> &rarr; <b>Fine-grained tokens</b>.</li>
-            <li>Click <b>Generate new token</b>, choose <b>Only select repositories</b>, and pick your shop repository.</li>
-            <li>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>.</li>
-            <li>Copy the token, paste it above, and click <b>Save GitHub Settings</b>.</li>
-          </ol>
-        </details>
-      </div>
-
-      <div class="card-block">
-        <h2>Download individual data files</h2>
-        <div class="row-gap">
-          <button type="button" class="btn outline" id="btnDlProducts">products.json</button>
-          <button type="button" class="btn outline" id="btnDlCats">categories.json</button>
-          <button type="button" class="btn outline" id="btnDlFaq">faq.json</button>
-          <button type="button" class="btn outline" id="btnDlShop">shop.json</button>
-        </div>
       </div>
     </section>
   </main>

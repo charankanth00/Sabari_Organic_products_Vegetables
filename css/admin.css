@@ -98,8 +98,6 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; font
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .item-card { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fcfbf8; }
 .item-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.setup-help { margin-top: 14px; font-size: .9rem; color: var(--muted); }
-.setup-help summary { cursor: pointer; font-weight: 800; color: var(--green); }
 
 .adm-dialog { border: 0; border-radius: 14px; padding: 0; width: min(760px, 94vw); max-height: 90vh; }
 .adm-dialog::backdrop { background: rgba(15, 25, 35, .55); }
